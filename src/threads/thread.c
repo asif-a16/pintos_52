@@ -11,6 +11,7 @@
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
+#include "threads/fixedpoint.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -396,10 +397,27 @@ thread_get_priority (void)
 }
 
 /* Sets the current thread's nice value to NICE. */
+static void
+recalc_thread_priority(struct thread *t) {
+  int32_t rcpu_div_4 = fp_divide_int(thread_get_recent_cpu(), 4);
+  int32_t nice_mult_2 = t->nice * 2;
+  int32_t new_priority = PRI_MAX - fp_to_int(rcpu_div_4) - nice_mult_2;
+  if (new_priority > PRI_MAX) {
+    t->priority = PRI_MAX;
+  } else if (new_priority < PRI_MIN) {
+    t->priority = PRI_MIN;
+  } else {
+    t->priority = new_priority;
+  }
+}
+
 void
-thread_set_nice (int nice UNUSED) 
+thread_set_nice (int new_nice) 
 {
-  /* Not yet implemented. */
+  struct thread* curr_thread = thread_current();
+  curr_thread->nice = new_nice;
+  recalc_thread_priority(curr_thread);
+
 }
 
 /* Returns the current thread's nice value. */
