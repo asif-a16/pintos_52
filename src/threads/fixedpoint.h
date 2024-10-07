@@ -10,7 +10,7 @@
 #define FP_SUB(x, y) ((x) - (y))               
 #define FP_ADD_INT(x, n) ((x) + (n) * F)       
 #define FP_SUB_INT(x, n) ((x) - (n) * F)  
-#define FP_TO_INT_NEAREST(pq) (((x) >= 0 ? ((pq) + F / 2) : ((pq) - F / 2)) / F)
+#define FP_TO_INT_NEAREST(pq) (((pq) >= 0 ? ((pq) + F / 2) : ((pq) - F / 2)) / F)
 #define FP_MULTIPLY(x, y) (((int64_t)(x)) * (y) / F)
 #define FP_MULT_INT(x, n) ((x) * (n))
 #define FP_DIVIDE(x, y) (((int64_t)(x)) * F / (y))

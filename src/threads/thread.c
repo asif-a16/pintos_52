@@ -446,8 +446,8 @@ thread_get_load_avg (void)
 int
 thread_get_recent_cpu (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+  struct thread* curr = thread_current();
+  return FP_TO_INT_NEAREST(curr->recent_cpu * 100);
 }
 
 /* Idle thread.  Executes when no other thread is ready to run.
