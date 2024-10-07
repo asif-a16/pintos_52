@@ -399,9 +399,9 @@ thread_get_priority (void)
 /* Sets the current thread's nice value to NICE. */
 static void
 recalc_thread_priority(struct thread *t) {
-  int32_t rcpu_div_4 = fp_divide_int(thread_get_recent_cpu(), 4);
-  int32_t nice_mult_2 = t->nice * 2;
-  int32_t new_priority = PRI_MAX - fp_to_int(rcpu_div_4) - nice_mult_2;
+  int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
+  int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
+  int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
   if (new_priority > PRI_MAX) {
     t->priority = PRI_MAX;
   } else if (new_priority < PRI_MIN) {
@@ -417,7 +417,14 @@ thread_set_nice (int new_nice)
   struct thread* curr_thread = thread_current();
   curr_thread->nice = new_nice;
   recalc_thread_priority(curr_thread);
-
+  /*If the running thread no longer has the highest priority, yields.*/
+  /*ensure ready list to be sorted by priority*/
+  if (!list_empty(&ready_list)) {
+    struct thread* highest_priority_ready_thread = list_entry(list_back(&ready_list), struct thread, allelem);
+    if (highest_priority_ready_thread->priority > curr_thread->priority) {
+      thread_yield();
+    }
+  }
 }
 
 /* Returns the current thread's nice value. */
