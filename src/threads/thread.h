@@ -89,6 +89,8 @@ struct thread
     uint8_t *stack;                     /* Saved stack pointer. */
     int priority;                       /* Priority. */
     struct list_elem allelem;           /* List element for all threads list. */
+    int64_t sleepticks;                 /* Number of ticks to sleep remaining */
+    struct semaphore* sleepsema;        /* Semaphore to put thread to sleep*/
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */

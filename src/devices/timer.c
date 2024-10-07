@@ -30,11 +30,22 @@ static void busy_wait (int64_t loops);
 static void real_time_sleep (int64_t num, int32_t denom);
 static void real_time_delay (int64_t num, int32_t denom);
 
+/* List of ordered blocked threads. Highest priority thread has lowest
+sleep tick value */
+struct locked_list {
+  struct list sleep_list;
+  struct lock sleep_lock;
+};
+
+static struct locked_list sleep_threads;
+
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
 void
 timer_init (void) 
 {
+  lock_init(&sleep_threads.sleep_lock);
+  list_init (&sleep_threads.sleep_list);
   pit_configure_channel (0, 2, TIMER_FREQ);
   intr_register_ext (0x20, timer_interrupt, "8254 Timer");
 }
@@ -84,16 +95,45 @@ timer_elapsed (int64_t then)
   return timer_ticks () - then;
 }
 
+/* Comparison function used for timer_sleep */
+static bool 
+sleepcmpf (const struct list_elem *fst, const struct list_elem *snd, void *aux UNUSED) 
+{
+  struct thread *fstthread;
+  struct thread *sndthread;
+  fstthread = list_entry(fst, struct thread, allelem);
+  sndthread = list_entry(snd, struct thread, allelem);
+
+  return fstthread->sleepticks < sndthread->sleepticks;
+}
+
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
    be turned on. */
 void
 timer_sleep (int64_t ticks) 
 {
+
   int64_t start = timer_ticks ();
 
   ASSERT (intr_get_level () == INTR_ON);
-  while (timer_elapsed (start) < ticks) 
-    thread_yield ();
+
+  struct thread* t = thread_current();
+  
+  t->sleepticks = start + ticks;
+
+  struct semaphore sleep_sema;
+  sema_init(&sleep_sema, 0);
+
+  t->sleepsema = &sleep_sema;
+
+  lock_acquire (&sleep_threads.sleep_lock);
+  list_insert_ordered(&sleep_threads.sleep_list, &t->allelem , sleepcmpf , NULL);
+  lock_release (&sleep_threads.sleep_lock);
+
+
+  sema_down(&sleep_sema);
+
+
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -172,6 +212,21 @@ timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
   thread_tick ();
+
+  while (!list_empty(&sleep_threads.sleep_list))
+  {
+    struct thread *head = 
+      list_entry(list_begin(&sleep_threads.sleep_list), struct thread, allelem);
+
+    // If the current time is less than the head's wakeup time, stop
+    if (head->sleepticks > timer_ticks()) {
+      break;
+    }
+
+    // Remove and wake the thread
+    list_pop_front(&sleep_threads.sleep_list);
+    sema_up(head->sleepsema);
+  }
 }
 
 /* Returns true if LOOPS iterations waits for more than one timer
