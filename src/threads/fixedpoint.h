@@ -1,8 +1,9 @@
 #include <stdint.h>
 #define P 17
 #define Q 14
-#define F (1 << 14)
+#define F (1 << Q)
 
+/* n is integer. x,y,pq are fixed-point numbers */
 int32_t int_to_fp(int32_t n) {
     return n * F;
 }
