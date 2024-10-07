@@ -11,3 +11,10 @@ int32_t fp_to_int(int32_t pq) {
     return pq / F;
 }
 
+int32_t round_to_nearest(int32_t pq) {
+    if ((pq && 0x80000000) == 0) { /*If sign bit is 0 (positive)*/
+        return (F/2 + pq) / F;
+    } else {
+        return (- F/2 + pq) / F;
+    }
+}
