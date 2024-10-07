@@ -12,6 +12,7 @@
 #include "threads/synch.h"
 #include "threads/vaddr.h"
 #include "threads/fixedpoint.h"
+#include "devices/timer.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -37,6 +38,9 @@ static struct thread *initial_thread;
 
 /* Lock used by allocate_tid(). */
 static struct lock tid_lock;
+
+/*System load average*/
+static int load_avg;
 
 /* Stack frame for kernel_thread(). */
 struct kernel_thread_frame 
@@ -149,6 +153,29 @@ thread_tick (void)
   /* Enforce preemption. */
   if (++thread_ticks >= TIME_SLICE)
     intr_yield_on_return ();
+
+  /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the 
+  running thread only, unless the idle thread is running*/
+  if (t != idle_thread) {
+    t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
+  }
+
+  if (timer_ticks() % TIMER_FREQ == 0) {
+    /*calc ready threads*/
+    int ready_threads; // the number of threads that are either running or ready to run at time
+    load_avg = FP_MULTIPLY( INT_TO_FP(59 / 60), load_avg) + FP_MULTIPLY( INT_TO_FP(1 / 60), INT_TO_FP(ready_threads));
+    
+  }  
+  /* once per second the value of recent cpu is recalculated for every thread (whether running, ready, or blocked), using this
+formula:*/
+  struct thread* curr;
+  for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
+    curr = list_entry(elem, struct thread, allelem);
+    if (timer_ticks() % TIMER_FREQ == 0) {
+
+  }
+  }
+  
 }
 
 /* Prints thread statistics. */
@@ -441,13 +468,16 @@ thread_get_load_avg (void)
   /* Not yet implemented. */
   return 0;
 }
+static void
+update_recent_cpu() {
 
+}
 /* Returns 100 times the current thread's recent_cpu value. */
 int
 thread_get_recent_cpu (void) 
 {
-  struct thread* curr = thread_current();
-  return FP_TO_INT_NEAREST(curr->recent_cpu * 100);
+  struct thread* curr_thread = thread_current();
+  return FP_TO_INT_NEAREST(FP_MULTIPLY(curr_thread->recent_cpu, INT_TO_FP(100)));
 }
 
 /* Idle thread.  Executes when no other thread is ready to run.
