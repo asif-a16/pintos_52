@@ -12,9 +12,41 @@ int32_t fp_to_int(int32_t pq) {
 }
 
 int32_t round_to_nearest(int32_t pq) {
-    if ((pq && 0x80000000) == 0) { /*If sign bit is 0 (positive)*/
+    if (pq >= 0) { /*If sign bit is 0 (positive)*/
         return (F/2 + pq) / F;
     } else {
         return (- F/2 + pq) / F;
     }
+}
+
+int32_t fp_add(int32_t x, int32_t y) {
+    return x + y;
+}
+
+int32_t fp_subtract(int32_t x, int32_t y) {
+    return x - y;
+}
+
+int32_t fp_int_add(int32_t x, int32_t n) {
+    return x + n * F;
+}
+
+int32_t fp_subtract_int(int32_t x, int32_t n) {
+    return x - n * F;
+}
+
+int32_t fp_multiply(int32_t x, int32_t y) {
+    return ((int64_t) x) * y / F;
+}
+
+int32_t fp_multiply_int(int32_t x, int32_t n) {
+    return x * n;
+}
+
+int32_t fp_divide(int32_t x, int32_t y) {
+    return ((int64_t) x) * F / y;
+}
+
+int32_t fp_divide_int(int32_t x, int32_t n) {
+    return x / n;
 }
