@@ -140,6 +140,10 @@ void thread_yield (void);
 typedef void thread_action_func (struct thread *t, void *aux);
 void thread_foreach (thread_action_func *, void *);
 
+bool priority_cmp(const struct list_elem *, const struct list_elem *, void *);
+struct thread *highest_ready_priority_thread (void);
+int highest_ready_priority (void);
+
 int thread_get_priority (void);
 void thread_set_priority (int);
 

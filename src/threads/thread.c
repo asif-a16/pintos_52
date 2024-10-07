@@ -258,6 +258,8 @@ thread_unblock (struct thread *t)
   ASSERT (t->status == THREAD_BLOCKED);
   list_push_back (&ready_list, &t->elem);
   t->status = THREAD_READY;
+  if (t->priority > thread_get_priority ())
+  thread_yield ();
   intr_set_level (old_level);
 }
 
@@ -350,11 +352,40 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
+bool
+priority_cmp(const struct list_elem *a, const struct list_elem *b,
+             void *x UNUSED)
+{
+  struct thread *thread_a = list_entry(a, struct thread, elem);
+  struct thread *thread_b = list_entry(b, struct thread, elem);
+
+  return thread_a->priority < thread_b->priority;
+}
+
+struct thread *
+highest_ready_priority_thread (void)
+{
+  return list_entry (list_max (&ready_list, priority_cmp, NULL),
+                      struct thread, elem);
+}
+
+int
+highest_ready_priority (void)
+{
+  if (!list_empty (&ready_list))
+  return highest_ready_priority_thread ()->priority;
+
+  return -1;
+}
+
 /* Sets the current thread's priority to NEW_PRIORITY. */
 void
 thread_set_priority (int new_priority) 
 {
   thread_current ()->priority = new_priority;
+
+  if(thread_get_priority () <= highest_ready_priority ())
+  thread_yield();
 }
 
 /* Returns the current thread's priority. */
@@ -510,8 +541,10 @@ next_thread_to_run (void)
 {
   if (list_empty (&ready_list))
     return idle_thread;
-  else
-    return list_entry (list_pop_front (&ready_list), struct thread, elem);
+
+  struct thread *next_thread = highest_ready_priority_thread ();
+  list_remove (&next_thread->elem);
+  return next_thread;
 }
 
 /* Completes a thread switch by activating the new thread's page
