@@ -97,14 +97,14 @@ timer_elapsed (int64_t then)
 
 /* Comparison function used for timer_sleep */
 static bool 
-sleepcmpf (const struct list_elem *fst, const struct list_elem *snd, void *aux UNUSED) 
+sleepcmpf (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
 {
-  struct thread *fstthread;
-  struct thread *sndthread;
-  fstthread = list_entry(fst, struct thread, allelem);
-  sndthread = list_entry(snd, struct thread, allelem);
+  struct thread *thread_a;
+  struct thread *thread_b;
+  thread_a = list_entry(a, struct thread, allelem);
+  thread_b = list_entry(b, struct thread, allelem);
 
-  return fstthread->sleepticks < sndthread->sleepticks;
+  return thread_a->sleepticks < thread_b->sleepticks;
 }
 
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
