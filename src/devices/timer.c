@@ -30,24 +30,16 @@ static void busy_wait (int64_t loops);
 static void real_time_sleep (int64_t num, int32_t denom);
 static void real_time_delay (int64_t num, int32_t denom);
 
-/* List of ordered blocked threads. Highest priority thread has lowest
-sleep tick value */
-struct locked_list {
-  struct list sleep_list;
-  struct lock sleep_lock;
-};
-
-static struct locked_list sleep_threads;
+struct list blocked_threads;
 
 /* Sets up the timer to interrupt TIMER_FREQ times per second,
    and registers the corresponding interrupt. */
 void
 timer_init (void) 
 {
-  lock_init(&sleep_threads.sleep_lock);
-  list_init (&sleep_threads.sleep_list);
   pit_configure_channel (0, 2, TIMER_FREQ);
   intr_register_ext (0x20, timer_interrupt, "8254 Timer");
+  list_init (&blocked_threads);
 }
 
 /* Calibrates loops_per_tick, used to implement brief delays. */
@@ -95,45 +87,35 @@ timer_elapsed (int64_t then)
   return timer_ticks () - then;
 }
 
-/* Comparison function used for timer_sleep */
-static bool 
-sleepcmpf (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
+/* A comparator for threads that uses their sleep_ticks to evaluate */
+static bool
+thread_cmp(const struct list_elem *a, const struct list_elem *b, void *x)
 {
+  ASSERT (x == NULL);
   struct thread *thread_a;
   struct thread *thread_b;
-  thread_a = list_entry(a, struct thread, allelem);
-  thread_b = list_entry(b, struct thread, allelem);
+  thread_a = list_entry(a, struct thread, elem);
+  thread_b = list_entry(b, struct thread, elem);
 
-  return thread_a->sleepticks < thread_b->sleepticks;
+  return thread_a->sleep_ticks < thread_b->sleep_ticks;
 }
 
 /* Sleeps for approximately TICKS timer ticks.  Interrupts must
    be turned on. */
 void
-timer_sleep (int64_t ticks) 
+timer_sleep (int64_t ticks)
 {
-
   int64_t start = timer_ticks ();
+
+  struct thread *t = thread_current();
+  t->sleep_ticks = start + ticks;
 
   ASSERT (intr_get_level () == INTR_ON);
 
-  struct thread* t = thread_current();
-  
-  t->sleepticks = start + ticks;
-
-  struct semaphore sleep_sema;
-  sema_init(&sleep_sema, 0);
-
-  t->sleepsema = &sleep_sema;
-
-  lock_acquire (&sleep_threads.sleep_lock);
-  list_insert_ordered(&sleep_threads.sleep_list, &t->allelem , sleepcmpf , NULL);
-  lock_release (&sleep_threads.sleep_lock);
-
-
-  sema_down(&sleep_sema);
-
-
+  enum intr_level old_level = intr_disable ();
+  list_insert_ordered(&blocked_threads, &t->elem, thread_cmp, NULL);
+  thread_block();
+  intr_set_level (old_level);
 }
 
 /* Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -213,19 +195,16 @@ timer_interrupt (struct intr_frame *args UNUSED)
   ticks++;
   thread_tick ();
 
-  while (!list_empty(&sleep_threads.sleep_list))
-  {
-    struct thread *head = 
-      list_entry(list_begin(&sleep_threads.sleep_list), struct thread, allelem);
+  struct thread *t;
+  while(!list_empty(&blocked_threads)) {
 
-    // If the current time is less than the head's wakeup time, stop
-    if (head->sleepticks > timer_ticks()) {
+    t = list_entry(list_front(&blocked_threads),struct thread, elem);
+
+    if (timer_ticks() < t->sleep_ticks)
       break;
-    }
 
-    // Remove and wake the thread
-    list_pop_front(&sleep_threads.sleep_list);
-    sema_up(head->sleepsema);
+    list_pop_front (&blocked_threads);
+    thread_unblock(t);
   }
 }
 
