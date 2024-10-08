@@ -50,6 +50,14 @@ sema_init (struct semaphore *sema, unsigned value)
   list_init (&sema->waiters);
 }
 
+/* Gets the thread with the highest priority in the waiting list of a sema. */
+static struct thread *
+sema_highest_priority_thread (struct semaphore *sema)
+{
+  return list_entry (list_max (&sema->waiters, priority_cmp, NULL),
+                     struct thread, elem);
+}
+
 /* Down or "P" operation on a semaphore.  Waits for SEMA's value
    to become positive and then atomically decrements it.
 
@@ -66,7 +74,7 @@ sema_down (struct semaphore *sema)
   ASSERT (!intr_context ());
 
   old_level = intr_disable ();
-  while (sema->value == 0) 
+  while (sema->value == 0)
     {
       list_push_back (&sema->waiters, &thread_current ()->elem);
       thread_block ();
@@ -113,11 +121,41 @@ sema_up (struct semaphore *sema)
   ASSERT (sema != NULL);
 
   old_level = intr_disable ();
-  if (!list_empty (&sema->waiters)) 
-    thread_unblock (list_entry (list_pop_front (&sema->waiters),
-                                struct thread, elem));
+  struct thread *t = NULL;
+  if (!list_empty (&sema->waiters))
+    {
+      t = sema_highest_priority_thread (sema);
+      list_remove (&t->elem);
+      thread_unblock (t);
+    }
   sema->value++;
   intr_set_level (old_level);
+
+  if (t == NULL)
+  return;
+
+  int t_priority;
+  old_level = intr_disable ();
+  t_priority = thread_get_defacto_priority (t);
+  intr_set_level (old_level);
+
+  if (t_priority > thread_get_priority ())
+    {
+      if (intr_context ())
+      intr_yield_on_return ();
+      else
+      thread_yield ();
+    }
+}
+
+/* Gets the priority of the highest priority thread waiting for a sema. */
+int
+sema_get_priority (struct semaphore *sema)
+{
+  if (!list_empty (&sema->waiters))
+  return thread_get_defacto_priority (sema_highest_priority_thread (sema));
+
+  return -1;
 }
 
 static void sema_test_helper (void *sema_);
@@ -198,6 +236,9 @@ lock_acquire (struct lock *lock)
 
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
+  enum intr_level old_level = intr_disable ();
+  list_push_back (&lock->holder->locks, &lock->lock_elem);
+  intr_set_level (old_level);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -216,7 +257,12 @@ lock_try_acquire (struct lock *lock)
 
   success = sema_try_down (&lock->semaphore);
   if (success)
-    lock->holder = thread_current ();
+    {
+      lock->holder = thread_current ();
+      enum intr_level old_level = intr_disable ();
+      list_push_back (&lock->holder->locks, &lock->lock_elem);
+      intr_set_level (old_level);
+    }
   return success;
 }
 
@@ -232,6 +278,9 @@ lock_release (struct lock *lock)
   ASSERT (lock_held_by_current_thread (lock));
 
   lock->holder = NULL;
+  enum intr_level old_level = intr_disable ();
+  list_remove (&lock->lock_elem);
+  intr_set_level (old_level);
   sema_up (&lock->semaphore);
 }
 
@@ -244,6 +293,17 @@ lock_held_by_current_thread (const struct lock *lock)
   ASSERT (lock != NULL);
 
   return lock->holder == thread_current ();
+}
+
+/* Compares locks using the maximum sema waiter priority for each. */
+bool
+lock_cmp (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
+{
+  struct lock *lock_a = list_entry (a, struct lock, lock_elem);
+  struct lock *lock_b = list_entry (b, struct lock, lock_elem);
+
+  return sema_get_priority (&lock_a->semaphore)
+       < sema_get_priority (&lock_b->semaphore);
 }
 
 /* One semaphore in a list. */
