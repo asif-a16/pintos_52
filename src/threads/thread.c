@@ -307,6 +307,8 @@ thread_unblock (struct thread *t)
   ASSERT (t->status == THREAD_BLOCKED);
   list_push_back (&ready_list, &t->elem);
   t->status = THREAD_READY;
+
+  /* Checks if unblocked thread's priority is higher */
   if (t->priority > thread_get_priority ())
   thread_yield ();
   intr_set_level (old_level);
@@ -401,6 +403,8 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
+/* Function returns true if first thread's priority is less than 
+second thread's */
 bool
 priority_cmp(const struct list_elem *a, const struct list_elem *b,
              void *x UNUSED)
@@ -411,6 +415,7 @@ priority_cmp(const struct list_elem *a, const struct list_elem *b,
   return thread_a->priority < thread_b->priority;
 }
 
+/* Returns highest priority thread in ready list */
 struct thread *
 highest_ready_priority_thread (void)
 {
@@ -418,6 +423,7 @@ highest_ready_priority_thread (void)
                       struct thread, elem);
 }
 
+/* Returns highest priority thread's priority in ready list */
 int
 highest_ready_priority (void)
 {
@@ -444,6 +450,13 @@ thread_get_priority (void)
   return thread_current ()->priority;
 }
 
+/* Returns true if thread is highest priority. Used for assertion testing. */
+static bool is_highest_priority (struct thread *t) 
+{
+  return t -> priority >= highest_ready_priority ();
+}
+
+
 /* Sets the current thread's nice value to NICE. */
 
 void
@@ -452,8 +465,10 @@ thread_set_nice (int new_nice)
   struct thread* curr_thread = thread_current();
   curr_thread->nice = new_nice;
   recalc_thread_priority(curr_thread, NULL);
+
   /*If the running thread no longer has the highest priority, yields.*/
   /*ensure ready list to be sorted by priority*/
+
   if (!list_empty(&ready_list)) {
     if (highest_ready_priority_thread()->priority > curr_thread->priority) {
       thread_yield();
