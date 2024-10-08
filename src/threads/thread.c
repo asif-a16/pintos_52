@@ -17,6 +17,9 @@
 #include "userprog/process.h"
 #endif
 
+/* MAX function to choose between 2 values */
+#define MAX(x,y) (((x) >= (y)) ? (x) : (y))
+
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
    of thread.h for details. */
@@ -401,6 +404,7 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
+/* Compares threads using each thread's priority. */
 bool
 priority_cmp(const struct list_elem *a, const struct list_elem *b,
              void *x UNUSED)
@@ -431,8 +435,9 @@ highest_ready_priority (void)
 void
 thread_set_priority (int new_priority) 
 {
+  enum intr_level old_level = intr_disable ();
   thread_current ()->priority = new_priority;
-
+  intr_set_level (old_level);
   if(thread_get_priority () <= highest_ready_priority ())
   thread_yield();
 }
@@ -441,7 +446,21 @@ thread_set_priority (int new_priority)
 int
 thread_get_priority (void) 
 {
-  return thread_current ()->priority;
+  return thread_get_defacto_priority (thread_current ());
+}
+
+/* Returns the specified thread's donated priority (may be same as de jure). */
+int
+thread_get_defacto_priority (struct thread *t)
+{
+  int donated_priority = 0;
+  if (!list_empty (&t->locks))
+  {
+    donated_priority = sema_get_priority (&list_entry (
+      list_max (&t->locks, lock_cmp, NULL), struct lock, lock_elem
+    )->semaphore);
+  }
+  return MAX (t->priority, donated_priority);
 }
 
 /* Sets the current thread's nice value to NICE. */
@@ -574,6 +593,7 @@ init_thread (struct thread *t, const char *name, int priority)
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
   t->magic = THREAD_MAGIC;
+  list_init(&t->locks);
 
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);

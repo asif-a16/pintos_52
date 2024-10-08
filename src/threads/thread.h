@@ -95,6 +95,7 @@ struct thread
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Tick which thread should wake on. */
+	struct list locks;                  /* Locks that are held by the thread. */
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
@@ -145,6 +146,7 @@ struct thread *highest_ready_priority_thread (void);
 int highest_ready_priority (void);
 
 int thread_get_priority (void);
+int thread_get_defacto_priority (struct thread *t);
 void thread_set_priority (int);
 
 int thread_get_nice (void);

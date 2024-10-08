@@ -120,6 +120,18 @@ sema_up (struct semaphore *sema)
   intr_set_level (old_level);
 }
 
+/* Gets the priority of the highest priority thread waiting for a sema. */
+int
+sema_get_priority (struct semaphore *sema)
+{
+  if (!list_empty (&sema->waiters))
+  return thread_get_defacto_priority (list_entry (
+      list_max (&sema->waiters, priority_cmp, NULL), struct thread, elem
+    ));
+
+  return -1;
+}
+
 static void sema_test_helper (void *sema_);
 
 /* Self-test for semaphores that makes control "ping-pong"
@@ -198,6 +210,9 @@ lock_acquire (struct lock *lock)
 
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
+  enum intr_level old_level = intr_disable ();
+  list_push_front (&lock->holder->locks, &lock->lock_elem);
+  intr_set_level (old_level);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -216,7 +231,12 @@ lock_try_acquire (struct lock *lock)
 
   success = sema_try_down (&lock->semaphore);
   if (success)
+  {
     lock->holder = thread_current ();
+    enum intr_level old_level = intr_disable ();
+    list_push_front (&lock->holder->locks, &lock->lock_elem);
+    intr_set_level (old_level);
+  }
   return success;
 }
 
@@ -233,6 +253,9 @@ lock_release (struct lock *lock)
 
   lock->holder = NULL;
   sema_up (&lock->semaphore);
+  enum intr_level old_level = intr_disable ();
+  list_remove (&lock->lock_elem);
+  intr_set_level (old_level);
 }
 
 /* Returns true if the current thread holds LOCK, false
@@ -244,6 +267,17 @@ lock_held_by_current_thread (const struct lock *lock)
   ASSERT (lock != NULL);
 
   return lock->holder == thread_current ();
+}
+
+/* Compares locks using the maximum sema waiter priority for each. */
+bool
+lock_cmp (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
+{
+  struct lock *lock_a = list_entry (a, struct lock, lock_elem);
+  struct lock *lock_b = list_entry (b, struct lock, lock_elem);
+
+  return sema_get_priority (&lock_a->semaphore)
+       < sema_get_priority (&lock_b->semaphore);
 }
 
 /* One semaphore in a list. */
