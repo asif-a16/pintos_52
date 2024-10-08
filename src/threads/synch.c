@@ -208,17 +208,21 @@ lock_acquire (struct lock *lock)
   ASSERT (!intr_context ());
 
   old_level = intr_disable ();
-  
-  while ((&lock->semaphore)->value == 0) 
-  // lock is taken, H must donate to M
-    {
-      thread_donate_priority (lock->holder);
-      list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
-      thread_block ();
-      //High-priority thread H attempts to acquire the lock and blocks, thereby donating its priority to ready thread L.
-    }
 
-  thread_return_priority(lock->holder);
+  struct thread *holder;
+  holder = lock-> holder;
+
+  // while ((&lock->semaphore)->value == 0) 
+  // // lock is taken, H must donate to M
+
+  //   {
+      thread_donate_priority (holder);
+      // list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
+      // thread_block ();
+      //High-priority thread H attempts to acquire the lock and blocks, thereby donating its priority to ready thread L.
+    // }
+
+  thread_return_priority(holder); // issue, lock holder may have changed. even with interrupts on.
 
   intr_set_level (old_level);
 

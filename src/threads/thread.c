@@ -441,6 +441,8 @@ highest_ready_priority (void)
 void
 thread_set_priority (int new_priority) 
 {
+  // I'm worried that this doesn't work, and even more worried I'd forget
+  // it doesn't. Currently there is no way to lower the priority.
   struct thread *curr = thread_current ();
   curr-> base_priority = new_priority;
   curr-> priority = MAX(new_priority, curr->base_priority);
@@ -466,13 +468,14 @@ static bool is_highest_priority (struct thread *t)
 void 
 thread_donate_priority (struct thread *t)
 {
-  t -> priority = thread_current () -> priority;
+  t -> base_priority = t -> priority;
+  // t -> priority = thread_current () -> priority;
 }
 
 void
 thread_return_priority (struct thread *t)
 {
-  t -> priority = t -> base_priority;
+  // t -> priority = t -> base_priority;
 }
 
 
