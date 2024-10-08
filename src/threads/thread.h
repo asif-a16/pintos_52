@@ -92,6 +92,7 @@ struct thread
     char name[16];                      /* Name (for debugging purposes). */
     uint8_t *stack;                     /* Saved stack pointer. */
     int priority;                       /* Priority. */
+    int recent_cpu;                      /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleepticks;                 /* Number of ticks to sleep remaining */
     struct semaphore* sleepsema;        /* Semaphore to put thread to sleep*/
