@@ -160,6 +160,11 @@ thread_tick (void)
     if (t != idle_thread) {
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
     }
+    /*Thread priority is calculated initially at thread initialization. It
+is also recalculated for each thread*/
+    if (timer_ticks() % TIME_SLICE == 0) {
+      thread_foreach(recalc_thread_priority, NULL);
+    }
 
     if (timer_ticks() % TIMER_FREQ == 0) {
       /*calc ready threads*/
@@ -427,7 +432,7 @@ thread_get_priority (void)
 
 /* Sets the current thread's nice value to NICE. */
 static void
-recalc_thread_priority(struct thread *t) {
+recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
   int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
   int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
@@ -445,7 +450,7 @@ thread_set_nice (int new_nice)
 {
   struct thread* curr_thread = thread_current();
   curr_thread->nice = new_nice;
-  recalc_thread_priority(curr_thread);
+  recalc_thread_priority(curr_thread, NULL);
   /*If the running thread no longer has the highest priority, yields.*/
   /*ensure ready list to be sorted by priority*/
   if (!list_empty(&ready_list)) {
