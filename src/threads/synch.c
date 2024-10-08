@@ -195,23 +195,41 @@ lock_acquire (struct lock *lock)
   ASSERT (lock != NULL);
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
-    /* When a higher priority thread has to wait for a sema
-    held by a lower priority thread, it donates its priority to it 
-    1. how does a higher priority thread know which thread holds sema?
-    2. after the higher priority thread 'donates' its priority, how does it
-    make the lower priority thread 'return' its priority?
-    idea 1. let sema contain a reference to the thread holding it. cons: 
-    cluttered and takes up space.*/
-  struct thread *holder = lock-> holder;
 
-  if (holder != NULL) {
-  // lock is taken, H must donate to M
-    thread_donate_priority (holder);
-    list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
-    thread_block ();
-     //High-priority thread H attempts to acquire the lock and blocks, thereby donating its priority to ready thread L.
+  struct thread *holder = lock-> holder;
+  
+  enum intr_level old_level;
+
+  old_level = intr_disable ();
+
+  while ((&lock->semaphore)->value == 0) 
+    {
+      thread_donate_priority (holder); // Donates priority
+      list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
+      thread_block ();
     }
-  sema_down (&lock->semaphore);
+  
+  (&lock->semaphore)->value--;
+
+  intr_set_level (old_level);
+
+
+  // if (holder != NULL) {
+  // // lock is taken, H must donate to M
+  //   enum intr_level old_level;
+
+  //   ASSERT (!intr_context ());
+
+  //   old_level = intr_disable ();
+
+  //   thread_donate_priority (holder);
+  //   list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
+  //   thread_block ();
+
+  //   intr_set_level (old_level);
+  
+  //   }
+  
   lock->holder = thread_current ();
 }
 
@@ -245,29 +263,23 @@ lock_release (struct lock *lock)
 {
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
+  
+  enum intr_level old_level;
 
-  // thread_return_priority(thread_current ());
-  // Check if there are any threads waiting for the lock
-    // struct list waiters = (&lock->semaphore)->waiters;
+  ASSERT (&(lock->semaphore) != NULL);
 
-  if (!list_empty(&(&lock->semaphore)->waiters)) {
-    struct thread* next = list_entry(list_max(&(&lock->semaphore)->waiters, priority_cmp, NULL),
-                                     struct thread, elem);
-    // Unblock the next highest priority thread
-    thread_unblock(next);
-  }
+  old_level = intr_disable ();
+  // thread_return_priority(thread_current ())
 
-  // // When a lock is released, the highest priority thread waiting for that lock should be 
-  // //unblocked and put on the list of ready threads. 
-  // //The scheduler should then run the highest priority thread on the ready list.
-  // ASSERT(&waiters != NULL);
-  // ASSERT(!list_empty(&waiters));
+  if (!list_empty(&(&lock->semaphore)->waiters)) 
+    thread_unblock (list_entry(list_max(&(&lock->semaphore)->waiters, priority_cmp, NULL),
+                                     struct thread, elem));
 
-  // struct thread* next = list_entry (list_max (&waiters, priority_cmp, NULL),
-  //                       struct thread, elem);
+  (&lock->semaphore)->value++;// order matters...
+  
+  intr_set_level (old_level);
+
   lock->holder = NULL;
-  sema_up (&lock->semaphore);
-  // thread_unblock(next);
 }
 
 /* Returns true if the current thread holds LOCK, false
