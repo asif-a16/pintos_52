@@ -456,6 +456,19 @@ static bool is_highest_priority (struct thread *t)
   return t -> priority >= highest_ready_priority ();
 }
 
+/* Higher priority thread H donates its priority to thread M */
+// void 
+// thread_donate_priority (struct thread *t)
+// {
+
+// }
+
+// void
+// thread_return_priority (struct thread *t)
+// {
+
+// }
+
 
 /* Sets the current thread's nice value to NICE. */
 

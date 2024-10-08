@@ -195,8 +195,33 @@ lock_acquire (struct lock *lock)
   ASSERT (lock != NULL);
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
+    /* When a higher priority thread has to wait for a sema
+    held by a lower priority thread, it donates its priority to it 
+    1. how does a higher priority thread know which thread holds sema?
+    2. after the higher priority thread 'donates' its priority, how does it
+    make the lower priority thread 'return' its priority?
+    idea 1. let sema contain a reference to the thread holding it. cons: 
+    cluttered and takes up space.*/
+  enum intr_level old_level;
+
+  ASSERT (&lock->semaphore != NULL);
+  ASSERT (!intr_context ());
+
+  // old_level = intr_disable ();
+  
+  // while ((&lock->semaphore)->value == 0) 
+  // // lock is taken, H must donate to M
+  //   {
+  //     priority_donate(thread_current, lock->holder);
+
+  //     list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
+  //     thread_block ();
+  //   }
+  // (&lock->semaphore)->value--;
+  // intr_set_level (old_level);
 
   sema_down (&lock->semaphore);
+
   lock->holder = thread_current ();
 }
 
