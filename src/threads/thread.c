@@ -133,6 +133,20 @@ threads_ready (void)
   return ready_thread_count;
 }
 
+static void
+recalc_thread_priority(struct thread *t, void *aux UNUSED) {
+  int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
+  int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
+  int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
+  if (new_priority > PRI_MAX) {
+    t->priority = PRI_MAX;
+  } else if (new_priority < PRI_MIN) {
+    t->priority = PRI_MIN;
+  } else {
+    t->priority = new_priority;
+  }
+}
+
 /* Called by the timer interrupt handler at each timer tick.
    Thus, this function runs in an external interrupt context. */
 void
@@ -431,19 +445,6 @@ thread_get_priority (void)
 }
 
 /* Sets the current thread's nice value to NICE. */
-static void
-recalc_thread_priority(struct thread *t, void *aux UNUSED) {
-  int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
-  int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
-  int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
-  if (new_priority > PRI_MAX) {
-    t->priority = PRI_MAX;
-  } else if (new_priority < PRI_MIN) {
-    t->priority = PRI_MIN;
-  } else {
-    t->priority = new_priority;
-  }
-}
 
 void
 thread_set_nice (int new_nice) 
