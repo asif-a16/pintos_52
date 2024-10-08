@@ -156,26 +156,28 @@ thread_tick (void)
 
   /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the 
   running thread only, unless the idle thread is running*/
-  if (t != idle_thread) {
-    t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
-  }
+  if (thread_mlfqs) {
+    if (t != idle_thread) {
+      t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
+    }
 
-  if (timer_ticks() % TIMER_FREQ == 0) {
-    /*calc ready threads*/
-    int ready_threads; // the number of threads that are either running or ready to run at time
-    load_avg = FP_MULTIPLY( INT_TO_FP(59 / 60), load_avg) + FP_MULTIPLY( INT_TO_FP(1 / 60), INT_TO_FP(ready_threads));
-    
-  }  
-  /* once per second the value of recent cpu is recalculated for every thread (whether running, ready, or blocked), using this
-formula:*/
-  struct thread* curr;
-  for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
-    curr = list_entry(elem, struct thread, allelem);
     if (timer_ticks() % TIMER_FREQ == 0) {
+      /*calc ready threads*/
+      int ready_threads; // the number of threads that are either running or ready to run at time
+      load_avg = FP_MULTIPLY( INT_TO_FP(59 / 60), load_avg) + FP_MULTIPLY( INT_TO_FP(1 / 60), INT_TO_FP(ready_threads));
+      
+    }  
+    /* once per second the value of recent cpu is recalculated for every thread (whether running, ready, or blocked), using this
+  formula:*/
+    struct thread* curr;
+    for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
+      curr = list_entry(elem, struct thread, allelem);
+      if (timer_ticks() % TIMER_FREQ == 0) {
 
+    }
+    }
+    
   }
-  }
-  
 }
 
 /* Prints thread statistics. */
@@ -447,8 +449,7 @@ thread_set_nice (int new_nice)
   /*If the running thread no longer has the highest priority, yields.*/
   /*ensure ready list to be sorted by priority*/
   if (!list_empty(&ready_list)) {
-    struct thread* highest_priority_ready_thread = list_entry(list_back(&ready_list), struct thread, allelem);
-    if (highest_priority_ready_thread->priority > curr_thread->priority) {
+    if (highest_ready_priority_thread()->priority > curr_thread->priority) {
       thread_yield();
     }
   }
