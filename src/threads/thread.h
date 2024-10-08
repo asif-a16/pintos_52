@@ -91,7 +91,8 @@ struct thread
     enum thread_status status;          /* Thread state. */
     char name[16];                      /* Name (for debugging purposes). */
     uint8_t *stack;                     /* Saved stack pointer. */
-    int priority;                       /* Priority. */
+    int priority;                       /* Effective priority */
+    int base_priority;                  /* Base priority after donation */
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Number of ticks to sleep remaining */
@@ -146,6 +147,9 @@ int highest_ready_priority (void);
 
 int thread_get_priority (void);
 void thread_set_priority (int);
+
+void thread_donate_priority (struct thread *t);
+void thread_return_priority (struct thread *t);
 
 int thread_get_nice (void);
 void thread_set_nice (int);

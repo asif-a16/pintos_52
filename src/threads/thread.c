@@ -22,6 +22,10 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
+/* Function to find the maximum of 2 values */
+#define MAX(x,y) (((x) >= (y)) ? (x) : (y))
+
+
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
 static struct list ready_list;
@@ -437,7 +441,9 @@ highest_ready_priority (void)
 void
 thread_set_priority (int new_priority) 
 {
-  thread_current ()->priority = new_priority;
+  struct thread *curr = thread_current ();
+  curr-> base_priority = new_priority;
+  curr-> priority = MAX(new_priority, curr->base_priority);
 
   if(thread_get_priority () <= highest_ready_priority ())
   thread_yield();
@@ -457,17 +463,17 @@ static bool is_highest_priority (struct thread *t)
 }
 
 /* Higher priority thread H donates its priority to thread M */
-// void 
-// thread_donate_priority (struct thread *t)
-// {
+void 
+thread_donate_priority (struct thread *t)
+{
+  t -> priority = thread_current () -> priority;
+}
 
-// }
-
-// void
-// thread_return_priority (struct thread *t)
-// {
-
-// }
+void
+thread_return_priority (struct thread *t)
+{
+  t -> priority = t -> base_priority;
+}
 
 
 /* Sets the current thread's nice value to NICE. */

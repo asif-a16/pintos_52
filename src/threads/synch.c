@@ -207,18 +207,20 @@ lock_acquire (struct lock *lock)
   ASSERT (&lock->semaphore != NULL);
   ASSERT (!intr_context ());
 
-  // old_level = intr_disable ();
+  old_level = intr_disable ();
   
-  // while ((&lock->semaphore)->value == 0) 
-  // // lock is taken, H must donate to M
-  //   {
-  //     priority_donate(thread_current, lock->holder);
+  while ((&lock->semaphore)->value == 0) 
+  // lock is taken, H must donate to M
+    {
+      thread_donate_priority (lock->holder);
+      list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
+      thread_block ();
+      //High-priority thread H attempts to acquire the lock and blocks, thereby donating its priority to ready thread L.
+    }
 
-  //     list_push_back (&(&lock->semaphore)->waiters, &thread_current ()->elem);
-  //     thread_block ();
-  //   }
-  // (&lock->semaphore)->value--;
-  // intr_set_level (old_level);
+  thread_return_priority(lock->holder);
+
+  intr_set_level (old_level);
 
   sema_down (&lock->semaphore);
 
@@ -258,6 +260,9 @@ lock_release (struct lock *lock)
 
   lock->holder = NULL;
   sema_up (&lock->semaphore);
+  // When a lock is released, the highest priority thread waiting for that lock should be 
+  //unblocked and put on the list of ready threads. 
+  //The scheduler should then run the highest priority thread on the ready list.
 }
 
 /* Returns true if the current thread holds LOCK, false
