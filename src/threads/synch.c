@@ -100,6 +100,14 @@ sema_try_down (struct semaphore *sema)
 
   return success;
 }
+/* Gets the thread with the highest priority in the waiting list of a sema. */
+static struct thread *
+sema_highest_priority_thread (struct semaphore *sema)
+{
+  return list_entry (list_max (&sema->waiters, priority_cmp, NULL),
+                     struct thread, elem);
+}
+
 
 /* Up or "V" operation on a semaphore.  Increments SEMA's value
    and wakes up one thread of those waiting for SEMA, if any.
@@ -111,13 +119,28 @@ sema_up (struct semaphore *sema)
   enum intr_level old_level;
 
   ASSERT (sema != NULL);
-
+  struct thread *t;
   old_level = intr_disable ();
-  if (!list_empty (&sema->waiters)) 
-    thread_unblock (list_entry (list_pop_front (&sema->waiters),
-                                struct thread, elem));
+  if (!list_empty (&sema->waiters)) {
+    t = sema_highest_priority_thread (sema);
+    list_remove (&t -> elem);
+    thread_unblock (t);
+  }
+
   sema->value++;
   intr_set_level (old_level);
+  
+  if (t == NULL)
+  return;
+
+  if (t -> priority > thread_get_priority ())
+    {
+      if (intr_context ())
+      intr_yield_on_return ();
+      else
+      thread_yield ();
+    }
+
 }
 
 static void sema_test_helper (void *sema_);
