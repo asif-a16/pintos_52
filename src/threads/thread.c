@@ -43,7 +43,7 @@ static struct thread *initial_thread;
 static struct lock tid_lock;
 
 /*System load average*/
-static int load_avg;
+static int32_t load_avg;
 
 /* Stack frame for kernel_thread(). */
 struct kernel_thread_frame 
@@ -97,11 +97,11 @@ thread_init (void)
 {
   ASSERT (intr_get_level () == INTR_OFF);
 
+  load_avg = 0;
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);
-  load_avg = 0;
-
+  
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
   init_thread (initial_thread, "main", PRI_DEFAULT);
@@ -136,6 +136,14 @@ threads_ready (void)
   intr_set_level (old_level);
   return ready_thread_count;
 }
+static void 
+update_load_avg(void) {
+    int ready_threads = threads_ready();
+    load_avg = FP_ADD(
+        FP_MULTIPLY(FP_DIVIDE_INT(load_avg, 60), 59),  
+        FP_DIVIDE_INT(INT_TO_FP(ready_threads), 60)    
+    );
+}
 
 static void
 recalc_thread_priority(struct thread *t, void *aux UNUSED) {
@@ -168,9 +176,7 @@ thread_tick (void)
   else
     kernel_ticks++;
 
-  /* Enforce preemption. */
-  if (++thread_ticks >= TIME_SLICE)
-    intr_yield_on_return ();
+  
 
   
   if (thread_mlfqs) {
@@ -183,8 +189,8 @@ thread_tick (void)
     
     if (timer_ticks() % TIMER_FREQ == 0) {
       /*calc ready threads*/
-      int ready_threads; // the number of threads that are either running or ready to run at time
-      load_avg = FP_MULTIPLY( INT_TO_FP(59 / 60), load_avg) + FP_MULTIPLY( INT_TO_FP(1 / 60), INT_TO_FP(ready_threads));
+      int ready_threads = threads_ready (); // the number of threads that are either running or ready to run at time
+      update_load_avg ();
       
     }  
 
@@ -205,8 +211,11 @@ thread_tick (void)
         
       }
     }
-    
   }
+
+  /* Enforce preemption. */
+  if (++thread_ticks >= TIME_SLICE)
+    intr_yield_on_return ();
 }
 
 /* Prints thread statistics. */
