@@ -100,6 +100,7 @@ thread_init (void)
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);
+  load_avg = 0;
 
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
@@ -140,7 +141,7 @@ static void
 recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
   int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
-  int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
+  int32_t new_priority = FP_TO_INT_NEAREST(INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2));
   if (new_priority > PRI_MAX) {
     t->priority = PRI_MAX;
   } else if (new_priority < PRI_MIN) {
@@ -171,32 +172,37 @@ thread_tick (void)
   if (++thread_ticks >= TIME_SLICE)
     intr_yield_on_return ();
 
-  /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the 
-  running thread only, unless the idle thread is running*/
+  
   if (thread_mlfqs) {
+    /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the 
+  running thread only, unless the idle thread is running*/
     if (t != idle_thread) {
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
     }
-    /*Thread priority is calculated initially at thread initialization. It
-is also recalculated for each thread*/
-    if (timer_ticks() % TIME_SLICE == 0) {
-      thread_foreach(recalc_thread_priority, NULL);
-    }
-
+    
+    
     if (timer_ticks() % TIMER_FREQ == 0) {
       /*calc ready threads*/
       int ready_threads; // the number of threads that are either running or ready to run at time
       load_avg = FP_MULTIPLY( INT_TO_FP(59 / 60), load_avg) + FP_MULTIPLY( INT_TO_FP(1 / 60), INT_TO_FP(ready_threads));
       
     }  
-    /* once per second the value of recent cpu is recalculated for every thread (whether running, ready, or blocked), using this
-  formula:*/
-    struct thread* curr;
-    for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
-      curr = list_entry(elem, struct thread, allelem);
-      if (timer_ticks() % TIMER_FREQ == 0) {
 
-    }
+    if (timer_ticks () % TIME_SLICE == 0 || timer_ticks () % TIMER_FREQ == 0) {       
+      for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
+        struct thread* curr = list_entry(elem, struct thread, allelem);
+        /*Thread priority is recalculated for each thread*/
+        if (timer_ticks () % TIME_SLICE == 0) {
+          recalc_thread_priority(curr, NULL);
+        }
+        /* once per second the value of recent cpu is recalculated for every thread*/
+        if (timer_ticks () % TIMER_FREQ == 0) {
+          curr->recent_cpu = 
+          FP_ADD_INT(((FP_MULT_INT(load_avg,2), FP_ADD_INT(FP_MULT_INT(load_avg, 2), 1)), curr->recent_cpu), curr->nice);
+
+        }
+        
+      }
     }
     
   }
@@ -496,8 +502,7 @@ thread_get_nice (void)
 int
 thread_get_load_avg (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+  return FP_TO_INT_NEAREST(FP_MULTIPLY(load_avg, INT_TO_FP(100)));
 }
 static void
 update_recent_cpu() {
