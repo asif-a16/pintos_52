@@ -613,7 +613,6 @@ init_thread (struct thread *t, const char *name, int priority)
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
   t->magic = THREAD_MAGIC;
-  list_init (&t->locks);
 
   if (thread_mlfqs) {
     /*The initial value of recent_cpu/nice is 0 in the first thread created, or the parent’s value in other new threads.*/
@@ -623,9 +622,21 @@ init_thread (struct thread *t, const char *name, int priority)
     } else {
       t->nice = thread_get_nice ();
       t->recent_cpu = INT_TO_FP(thread_get_recent_cpu ()) / 100;
-
+    }
+    int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
+    int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
+    int32_t new_priority = FP_TO_INT_NEAREST(INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2));
+    if (new_priority > PRI_MAX) {
+      t->priority = PRI_MAX;
+    } else if (new_priority < PRI_MIN) {
+      t->priority = PRI_MIN;
+    } else {
+      t->priority = new_priority;
     }
   }
+  
+  list_init (&t->locks);
+
 
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
