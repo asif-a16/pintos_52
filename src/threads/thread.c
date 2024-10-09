@@ -191,16 +191,17 @@ thread_tick (void)
     if (timer_ticks () % TIME_SLICE == 0 || timer_ticks () % TIMER_FREQ == 0) {       
       for (struct list_elem* elem = list_begin(&all_list); elem != list_end(&all_list); elem = list_next(elem)) {
         struct thread* curr = list_entry(elem, struct thread, allelem);
-        /*Thread priority is recalculated for each thread*/
-        if (timer_ticks () % TIME_SLICE == 0) {
-          recalc_thread_priority(curr, NULL);
-        }
         /* once per second the value of recent cpu is recalculated for every thread*/
         if (timer_ticks () % TIMER_FREQ == 0) {
           curr->recent_cpu = 
           FP_ADD_INT(((FP_MULT_INT(load_avg,2), FP_ADD_INT(FP_MULT_INT(load_avg, 2), 1)), curr->recent_cpu), curr->nice);
 
         }
+        /*Thread priority is recalculated for each thread*/
+        if (timer_ticks () % TIME_SLICE == 0) {
+          recalc_thread_priority(curr, NULL);
+        }
+        
         
       }
     }
