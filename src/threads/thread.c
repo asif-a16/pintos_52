@@ -615,6 +615,17 @@ init_thread (struct thread *t, const char *name, int priority)
   t->magic = THREAD_MAGIC;
   list_init (&t->locks);
 
+  if (thread_mlfqs) {
+    /*The initial value of recent cpu is 0 in the first thread created, or the parent’s value in other new threads.*/
+    if (t == initial_thread) {
+      t->recent_cpu = 0;
+
+    } else {
+      t->recent_cpu = INT_TO_FP(thread_get_recent_cpu ()) / 100;
+
+    }
+  }
+
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
   intr_set_level (old_level);
