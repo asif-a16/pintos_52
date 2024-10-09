@@ -150,7 +150,6 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int32_t rcpu_div_4 = FP_DIVIDE_INT(t->recent_cpu, 4);
   int32_t nice_mult_2 = FP_MULT_INT(FP_TO_INT(t->nice), 2);
   int32_t new_priority = FP_TO_INT_NEAREST(INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2));
-  int32_t new_priority = INT_TO_FP(PRI_MAX) - (rcpu_div_4) - (nice_mult_2);
   if (new_priority > PRI_MAX) {
     t->priority = PRI_MAX;
   } else if (new_priority < PRI_MIN) {
@@ -179,6 +178,7 @@ thread_tick (void)
 
 
 
+  
   if (thread_mlfqs) {
     /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the 
   running thread only, unless the idle thread is running*/
