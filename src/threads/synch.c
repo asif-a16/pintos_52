@@ -111,7 +111,9 @@ sema_try_down (struct semaphore *sema)
 }
 
 /* Up or "V" operation on a semaphore.  Increments SEMA's value
-   and wakes up one thread of those waiting for SEMA, if any.
+   and wakes up the thread with the highest priority of those 
+   waiting for SEMA, if any.
+   If thread woken up has a higher priority than current, yield.
 
    This function may be called from an interrupt handler. */
 void
@@ -223,6 +225,7 @@ lock_init (struct lock *lock)
 /* Acquires LOCK, sleeping until it becomes available if
    necessary.  The lock must not already be held by the current
    thread.
+   Adds lock to the list of locks held by current thread.
 
    This function may sleep, so it must not be called within an
    interrupt handler.  This function may be called with
@@ -245,6 +248,8 @@ lock_acquire (struct lock *lock)
 /* Tries to acquires LOCK and returns true if successful or false
    on failure.  The lock must not already be held by the current
    thread.
+   Upon acquiring, adds lock to the list of locks held by current
+   thread
 
    This function will not sleep, so it may be called within an
    interrupt handler. */
@@ -268,6 +273,7 @@ lock_try_acquire (struct lock *lock)
 }
 
 /* Releases LOCK, which must be owned by the current thread.
+   Removes lock from the list of locks held by current thread.
 
    An interrupt handler cannot acquire a lock, so it does not
    make sense to try to release a lock within an interrupt
@@ -313,6 +319,7 @@ struct semaphore_elem
   {
     struct list_elem elem;              /* List element. */
     struct semaphore semaphore;         /* This semaphore. */
+
   };
 
 /* A comparator function which compares semphore_elems by
@@ -379,7 +386,8 @@ cond_wait (struct condition *cond, struct lock *lock)
 }
 
 /* If any threads are waiting on COND (protected by LOCK), then
-   this function signals one of them to wake up from its wait.
+   this function signals the thread with the highest priority 
+   to wake up from its wait.
    LOCK must be held before calling this function.
 
    An interrupt handler cannot acquire a lock, so it does not
