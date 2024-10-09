@@ -616,11 +616,12 @@ init_thread (struct thread *t, const char *name, int priority)
   list_init (&t->locks);
 
   if (thread_mlfqs) {
-    /*The initial value of recent cpu is 0 in the first thread created, or the parent’s value in other new threads.*/
+    /*The initial value of recent_cpu/nice is 0 in the first thread created, or the parent’s value in other new threads.*/
     if (t == initial_thread) {
+      t->nice = 0;
       t->recent_cpu = 0;
-
     } else {
+      t->nice = thread_get_nice ();
       t->recent_cpu = INT_TO_FP(thread_get_recent_cpu ()) / 100;
 
     }
