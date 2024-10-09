@@ -404,7 +404,8 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
-/* Compares threads using each thread's priority. */
+/* A comparator function which compares threads by
+   checking their (de facto) priority. */
 bool
 priority_cmp(const struct list_elem *a, const struct list_elem *b,
 			 void *x UNUSED)
@@ -416,6 +417,7 @@ priority_cmp(const struct list_elem *a, const struct list_elem *b,
        < thread_get_defacto_priority (thread_b);
 }
 
+/* Returns the thread in the ready list with the highest (de facto) priority. */
 struct thread *
 highest_ready_priority_thread (void)
 {
@@ -423,6 +425,7 @@ highest_ready_priority_thread (void)
                       struct thread, elem);
 }
 
+/* Returns the highest (de facto) priority in the ready list. */
 int
 highest_ready_priority (void)
 {
@@ -443,14 +446,15 @@ thread_set_priority (int new_priority)
   thread_yield();
 }
 
-/* Returns the current thread's priority. */
+/* Returns the current thread's (de facto) priority. */
 int
 thread_get_priority (void) 
 {
   return thread_get_defacto_priority (thread_current ());
 }
 
-/* Returns the specified thread's donated priority (may be same as de jure). */
+/* Returns the specified thread's de facto priority
+   (returns t->priority if it isn't being donated to). */
 int
 thread_get_defacto_priority (struct thread *t)
 {

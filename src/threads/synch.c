@@ -50,7 +50,8 @@ sema_init (struct semaphore *sema, unsigned value)
   list_init (&sema->waiters);
 }
 
-/* Gets the thread with the highest priority in the waiting list of a sema. */
+/* Returns the thread with the highest (de facto) priority in
+   the waiting list of a sema. */
 static struct thread *
 sema_highest_priority_thread (struct semaphore *sema)
 {
@@ -148,7 +149,7 @@ sema_up (struct semaphore *sema)
     }
 }
 
-/* Gets the priority of the highest priority thread waiting for a sema. */
+/* Gets the highest (de facto) priority from the threads waiting for a sema */
 int
 sema_get_priority (struct semaphore *sema)
 {
@@ -295,7 +296,8 @@ lock_held_by_current_thread (const struct lock *lock)
   return lock->holder == thread_current ();
 }
 
-/* Compares locks using the maximum sema waiter priority for each. */
+/* A comparator function which compares locks by
+   checking their semaphore's (de facto) priority. */
 bool
 lock_cmp (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
 {
@@ -312,6 +314,21 @@ struct semaphore_elem
     struct list_elem elem;              /* List element. */
     struct semaphore semaphore;         /* This semaphore. */
   };
+
+/* A comparator function which compares semphore_elems by
+   checking their semaphore's (de facto) priority. */
+static bool
+sema_elem_cmp (const struct list_elem *a,
+			   const struct list_elem *b, void *x UNUSED)
+{
+  struct semaphore_elem *sema_elem_a = list_entry (
+									   a, struct semaphore_elem, elem);
+  struct semaphore_elem *sema_elem_b = list_entry (
+									   b, struct semaphore_elem, elem);
+
+  return sema_get_priority (&sema_elem_a->semaphore)
+	   < sema_get_priority (&sema_elem_b->semaphore);
+}
 
 /* Initializes condition variable COND.  A condition variable
    allows one piece of code to signal a condition and cooperating
@@ -377,8 +394,15 @@ cond_signal (struct condition *cond, struct lock *lock UNUSED)
   ASSERT (lock_held_by_current_thread (lock));
 
   if (!list_empty (&cond->waiters)) 
-    sema_up (&list_entry (list_pop_front (&cond->waiters),
-                          struct semaphore_elem, elem)->semaphore);
+	{
+	  enum intr_level old_level = intr_disable ();
+	  struct list_elem *s_elem = list_max (&cond->waiters, sema_elem_cmp, NULL);
+	  intr_set_level (old_level);
+	  struct semaphore_elem *s = list_entry (
+                                 s_elem, struct semaphore_elem, elem);
+	  list_remove (s_elem);
+	  sema_up (&s->semaphore);
+	}
 }
 
 /* Wakes up all threads, if any, waiting on COND (protected by
