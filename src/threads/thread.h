@@ -28,6 +28,8 @@ typedef int tid_t;
 #define NICE_DEFAULT 0                  /* Default niceness. */
 #define NICE_MAX 20                     /* Highest niceness. */
 
+#define RCPU_DEFAULT 0                  /* Default Recent CPU. */
+
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The

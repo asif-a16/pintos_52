@@ -138,10 +138,14 @@ sema_up (struct semaphore *sema)
   return;
 
   int t_priority;
-  old_level = intr_disable ();
-  t_priority = thread_get_defacto_priority (t);
-  intr_set_level (old_level);
-
+  if (thread_mlfqs)
+  t_priority = t->priority;
+  else
+    {
+      old_level = intr_disable ();
+      t_priority = thread_get_defacto_priority (t);
+      intr_set_level (old_level);
+    }
   if (t_priority > thread_get_priority ())
     {
       if (intr_context ())
@@ -240,9 +244,13 @@ lock_acquire (struct lock *lock)
 
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
-  enum intr_level old_level = intr_disable ();
-  list_push_back (&lock->holder->locks, &lock->lock_elem);
-  intr_set_level (old_level);
+
+  if (!thread_mlfqs)
+    {
+      enum intr_level old_level = intr_disable ();
+      list_push_back (&lock->holder->locks, &lock->lock_elem);
+      intr_set_level (old_level);
+    }
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -265,9 +273,12 @@ lock_try_acquire (struct lock *lock)
   if (success)
     {
       lock->holder = thread_current ();
-      enum intr_level old_level = intr_disable ();
-      list_push_back (&lock->holder->locks, &lock->lock_elem);
-      intr_set_level (old_level);
+      if (!thread_mlfqs)
+        {
+          enum intr_level old_level = intr_disable ();
+          list_push_back (&lock->holder->locks, &lock->lock_elem);
+          intr_set_level (old_level);
+        }
     }
   return success;
 }
@@ -285,9 +296,12 @@ lock_release (struct lock *lock)
   ASSERT (lock_held_by_current_thread (lock));
 
   lock->holder = NULL;
-  enum intr_level old_level = intr_disable ();
-  list_remove (&lock->lock_elem);
-  intr_set_level (old_level);
+  if (!thread_mlfqs)
+    {
+      enum intr_level old_level = intr_disable ();
+      list_remove (&lock->lock_elem);
+      intr_set_level (old_level);
+    }
   sema_up (&lock->semaphore);
 }
 
