@@ -41,10 +41,6 @@ process_execute (const char *file_name)
 
   /* Tokenize FILE_NAME to extract the program name. */
   prog_name = strtok_r (fn_copy, " ", &save_ptr);
-  if (prog_name == NULL) {
-    palloc_free_page (fn_copy);
-    return TID_ERROR;
-  }
 
   /* Create a new thread to execute FILE_NAME. */
   tid = thread_create (prog_name, PRI_DEFAULT, start_process, fn_copy);
