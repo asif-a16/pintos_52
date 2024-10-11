@@ -16,7 +16,18 @@ static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
   printf ("system call!\n");
-  thread_exit ();
+
+  int syscall_num = *(int *)(f->esp);  // Extract system call number from stack
+
+  switch (syscall_num) {
+    case SYS_HALT:
+      halt();
+      break;
+    
+    default:
+      printf("Unknown system call number: %d\n", syscall_num);
+      thread_exit();
+  }
 }
 
 /* The halt() function that calls shutdown_power_off(). */
