@@ -157,7 +157,7 @@ static void
 recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int old_priority = t->priority;
   int32_t rcpu_div_4 = FP_DIVIDE_INT (t->recent_cpu, 4);
-  int32_t nice_mult_2 = FP_MULT_INT (FP_TO_INT (t->nice), 2);
+  int32_t nice_mult_2 = FP_MULT_INT (INT_TO_FP (t->nice), 2);
   int32_t fp_priority = INT_TO_FP (PRI_MAX);
   fp_priority = FP_SUB (FP_SUB (fp_priority, rcpu_div_4), nice_mult_2);
   int new_priority = FP_ROUND_DOWN (fp_priority);
