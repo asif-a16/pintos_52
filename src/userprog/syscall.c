@@ -27,6 +27,17 @@ syscall_handler (struct intr_frame *f UNUSED)
 {
   int syscall_num = *(int *)(f->esp);  // Extract system call number from stack
 
+  switch (syscall_num)
+  {
+  case  SYS_HALT:
+    halt();
+    break;
+  
+  default:
+    printf("Unknown syscall number: %d\n", syscall_num);
+    break;
+  }
+
   printf ("system call!\n");
   thread_exit ();
 }
