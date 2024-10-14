@@ -18,6 +18,15 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 
+#define MAX_THREAD_NAME_LENGTH 32
+#define WORD_SIZE 4
+#define NULL_SENTINEL 0
+#define RETURN_ADDRESS 0
+
+#define PUSH_WORD(ESP, VALUE, TYPE) { \
+        ESP -= WORD_SIZE; *(TYPE *) ESP = (TYPE) VALUE; }
+
+
 static thread_func start_process NO_RETURN;
 static bool load (const char *cmdline, void (**eip) (void), void **esp);
 
@@ -28,7 +37,8 @@ static bool load (const char *cmdline, void (**eip) (void), void **esp);
 tid_t
 process_execute (const char *file_name) 
 {
-  char *fn_copy;
+  char *fn_copy, *save_ptr;
+  char fn[MAX_THREAD_NAME_LENGTH];
   tid_t tid;
 
   /* Make a copy of FILE_NAME.
@@ -37,11 +47,13 @@ process_execute (const char *file_name)
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
+  strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
 
+  strtok_r (fn, " ", &save_ptr);
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create (file_name, PRI_DEFAULT, start_process, fn_copy);
+  tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
-    palloc_free_page (fn_copy); 
+    palloc_free_page (fn_copy);
   return tid;
 }
 
@@ -59,11 +71,46 @@ start_process (void *file_name_)
   if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
-  success = load (file_name, &if_.eip, &if_.esp);
+
+  success = load (thread_name (), &if_.eip, &if_.esp);
+  int arg_count = 0, argv_bytes = 0;  // Number of args and padding
+  char *esp_copy = if_.esp;           // Creates a copy of the pointer
+
+  char *save_ptr;
+  char *arg = strtok_r (file_name, " ", &save_ptr);
+  while (arg)
+    {
+      int arg_size = strlen(arg) + 1;
+      esp_copy -= arg_size;
+      strlcpy (esp_copy, arg, arg_size);
+      arg_count++;
+      argv_bytes += arg_size;
+
+      arg = strtok_r (NULL, " ", &save_ptr);
+    }
+
+  char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
+
+  int word_align_size = (WORD_SIZE - argv_bytes % WORD_SIZE) % WORD_SIZE;
+  esp_copy -= word_align_size;
+
+  PUSH_WORD (esp_copy, NULL_SENTINEL, char);
+
+  while (esp_pusher != PHYS_BASE)
+    {
+      PUSH_WORD (esp_copy, esp_pusher, char *);
+      esp_pusher += strlen (esp_pusher) + 1;
+    }
+
+  PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
+  PUSH_WORD (esp_copy, arg_count, int);
+  PUSH_WORD (esp_copy, RETURN_ADDRESS, void *);
+
+  if_.esp = esp_copy;
 
   /* If load failed, quit. */
   palloc_free_page (file_name);
-  if (!success) 
+  if (!success)
     thread_exit ();
 
   /* Start the user process by simulating a return from an
@@ -451,7 +498,7 @@ setup_stack (void **esp)
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
       if (success)
-        *esp = PHYS_BASE;
+        *esp = PHYS_BASE - 12;
       else
         palloc_free_page (kpage);
     }
