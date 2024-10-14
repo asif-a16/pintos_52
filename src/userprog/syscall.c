@@ -9,6 +9,12 @@ static struct lock fs_global_lock;
 
 static void syscall_handler (struct intr_frame *);
 
+/* The halt() function that calls shutdown_power_off(). */
+static void
+halt(void) {
+  shutdown_power_off();
+}
+
 void
 syscall_init (void) 
 {
