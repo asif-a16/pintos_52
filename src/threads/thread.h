@@ -97,13 +97,15 @@ struct thread
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Tick which thread should wake on. */
-	struct list locks;                  /* Locks that are held by the thread. */
+	 struct list locks;                  /* Locks that are held by the thread. */
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
 
     /* Additional properties for Advanced Scheduler. */
     int nice;
+    /* Additional properties for User Programs. */
+    int exit_status;
 
 #ifdef USERPROG
     /* Owned by userprog/process.c. */

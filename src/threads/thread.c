@@ -149,8 +149,8 @@ update_load_avg(void) {
   {
     ready_threads += list_size (&bsd_ready_threads[i]);
   }
-  load_avg = FP_ADD(FP_MULTIPLY (FP_DIVIDE_INT (INT_TO_FP (59), 60), load_avg),
-             FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
+  // load_avg = FP_ADD(FP_MULTIPLY (FP_DIVIDE_INT (INT_TO_FP (59), 60), load_avg),
+  //            FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
 }
 
 static void

@@ -1,3 +1,6 @@
+#include "filesys/file.h"
+#include "filesys/filesys.h"
+#include "userprog/process.h"
 #include "userprog/syscall.h"
 #include <stdio.h>
 #include <syscall-nr.h>
@@ -6,6 +9,7 @@
 #include "threads/synch.h"
 
 static struct lock fs_global_lock;
+typedef tid_t  pid_t;
 
 static void syscall_handler (struct intr_frame *);
 
@@ -14,6 +18,69 @@ static void
 halt(void) {
   shutdown_power_off();
 }
+
+static void
+exit(int status) {
+  /*Terminates the current user program, sending its exit status to the kernel. If the process’s
+parent waits for it (see below), this is the status that will be returned. Conventionally, a
+status of 0 indicates success and nonzero values indicate errors.*/
+  struct thread *curr = thread_current ();
+  curr->exit_status = status;
+	thread_exit ();
+  
+}
+static pid_t
+exec(const char *cmd_line) {
+  lock_acquire(&fs_global_lock);
+  int executable = process_execute(cmd_line);
+  lock_release(&fs_global_lock);
+  return executable;
+}
+
+static int
+wait(pid_t pid) {
+  // TODO: Implement wait by using process_wait() which waits for the child to exit
+}
+
+static bool 
+create (const char *file, unsigned initial_size) {
+  lock_acquire(&fs_global_lock);
+  bool if_success = filesys_create(file, initial_size);
+  lock_release(&fs_global_lock);
+  return if_success;
+}
+
+static bool
+remove (const char *file ) {
+  lock_acquire(&fs_global_lock);
+  bool if_success = filesys_remove(file);
+  lock_release(&fs_global_lock);
+  return if_success;
+}
+static int 
+open (const char *file) {
+  lock_acquire(&fs_global_lock);
+  struct file *f = filesys_open(file);
+  if (f == NULL) {
+    lock_release(&fs_global_lock);
+    return -1; // Cannot open file
+  }
+  // 
+  lock_release(&fs_global_lock);
+  return fd;
+}
+
+static int 
+filesize (int fd) {
+  //need function to get file
+  struct file *f = get_file(fd);
+  if (f == NULL) {
+    return -1;
+  }  
+  return file_length(f);
+
+}
+
 
 void
 syscall_init (void) 
