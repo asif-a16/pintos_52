@@ -7,6 +7,9 @@
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 #include "threads/synch.h"
+#include "threads/vaddr.h"
+
+#define EXIT_ERROR -1
 
 static struct lock fs_global_lock;
 typedef tid_t  pid_t;
@@ -31,9 +34,15 @@ status of 0 indicates success and nonzero values indicate errors.*/
 	thread_exit ();
   
 }
+
 static pid_t
 exec(const char *cmd_line)
 {
+  if (!char_ptr_valid ((char *) cmd_line, PGSIZE)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
   lock_acquire(&fs_global_lock);
   int executable = process_execute(cmd_line);
   lock_release(&fs_global_lock);
