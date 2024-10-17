@@ -24,7 +24,7 @@ halt(void)
 }
 
 static void
-exit(int status) 
+exit_handler(int status) 
 {
   /*Terminates the current user program, sending its exit status to the kernel. If the process’s
 parent waits for it (see below), this is the status that will be returned. Conventionally, a
@@ -99,7 +99,6 @@ filesize (int fd)
 
 }
 
-
 void
 syscall_init (void) 
 {
@@ -116,6 +115,10 @@ syscall_handler (struct intr_frame *f UNUSED)
   {
   case  SYS_HALT:
     halt();
+    break;
+
+  case  SYS_EXIT:
+    exit_handler();
     break;
   
   default:
