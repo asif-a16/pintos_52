@@ -87,6 +87,30 @@ open (const char *file)
   return f;
 }
 
+static int
+write (int fd, const void *buffer, unsigned size)
+{
+  if (!ptr_valid ((void *) buffer, size, sizeof (uint8_t)))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  if (fd == STDOUT_FILENO)
+  {
+    putbuf ((const char *) buffer, size);
+    return size;
+  }
+
+  if (fd <= 1)
+  {
+    return EXIT_ERROR;
+  }
+
+  struct thread *t = thread_current();
+  // TODO
+}
+
 static int 
 filesize (int fd) 
 {
