@@ -9,10 +9,8 @@
 #include "threads/synch.h"
 #include "threads/vaddr.h"
 
-#define EXIT_ERROR -1
-
 static struct lock fs_global_lock;
-typedef tid_t  pid_t;
+typedef tid_t pid_t;
 
 static void syscall_handler (struct intr_frame *);
 
