@@ -79,7 +79,6 @@ start_process (void *file_name_)
   if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
-
   success = load (thread_name (), &if_.eip, &if_.esp);
   int arg_count = 0, argv_bytes = 0;  // Number of args and padding
   char *esp_copy = if_.esp;           // Creates a copy of the pointer

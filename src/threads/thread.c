@@ -352,7 +352,8 @@ thread_create (const char *name, int priority,
 
   #ifdef USERPROG
     struct parent_child_relation *pcr = pcr_init (t->tid);
-    if (pcr == NULL)
+    if (pcr == NULL || !hash_init (&thread_current ()->children_pcrs,
+            pcr_hash, pcr_hash_cmp, NULL))
     return TID_ERROR;
 
     t->parent_pcr = pcr;
@@ -378,12 +379,6 @@ thread_create (const char *name, int priority,
   sf = alloc_frame (t, sizeof *sf);
   sf->eip = switch_entry;
   sf->ebp = 0;
-
-  #ifdef USERPROG
-    if (!hash_init (&thread_current ()->children_pcrs,
-                    pcr_hash, pcr_hash_cmp, NULL))
-    return TID_ERROR;
-  #endif
 
   intr_set_level (old_level);
 
