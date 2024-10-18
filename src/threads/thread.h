@@ -129,6 +129,7 @@ struct thread
     struct parent_child_relation *parent_pcr;
                                         /* Pointer to parent's PCR. */
     struct hash children_pcrs;          /* Stores PCRs for children. */
+    struct hash open_files;  // Hashmap for file descriptors
   #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
