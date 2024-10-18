@@ -13,6 +13,7 @@
 #include "threads/vaddr.h"
 #include "threads/fixedpoint.h"
 #include "devices/timer.h"
+#include "threads/malloc.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -83,6 +84,80 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
+/* Initialises a new parent-child relation and
+   ensures there is space in memory for it. */
+struct parent_child_relation *
+pcr_init (tid_t child)
+{
+  struct parent_child_relation *pcr = (struct parent_child_relation *) malloc (
+                                       sizeof (struct parent_child_relation));
+
+  if (pcr == NULL)
+  return NULL;
+
+  pcr->child_id = child;
+  pcr->parent_is_dead = false;
+  pcr->child_is_dead = false;
+  pcr->child_is_loaded = false;
+  sema_init (&pcr->sema, 0);
+  lock_init (&pcr->lock);
+  return pcr;
+}
+
+/* Gets the parent-child relation with the corresponding child identifier. */
+struct parent_child_relation *
+get_pcr (tid_t child_id, struct hash *children)
+{
+  struct parent_child_relation temp_pcr;
+  temp_pcr.child_id = child_id;
+  struct hash_elem *pcr_elem = hash_find (children, &temp_pcr.elem);
+  if (pcr_elem == NULL)
+  return NULL;
+
+  return hash_entry (pcr_elem, struct parent_child_relation, elem);
+}
+
+/* Gets the hash value for a pcr's hash elem */
+unsigned
+pcr_hash (const struct hash_elem *e, void *x UNUSED)
+{
+  struct parent_child_relation *pcr =
+         hash_entry (e, struct parent_child_relation, elem);
+  return hash_int (pcr->child_id);
+}
+
+/* A comparator function which compares pcr hash elements by
+   comparing the child's identifier. */
+bool
+pcr_hash_cmp (const struct hash_elem *a, const struct hash_elem *b,
+              void *x UNUSED)
+{
+  struct parent_child_relation *pcr_a =
+         hash_entry (a, struct parent_child_relation, elem);
+  struct parent_child_relation *pcr_b =
+         hash_entry (b, struct parent_child_relation, elem);
+
+  return pcr_a->child_id < pcr_b->child_id;
+}
+
+/* Frees the memory used by the parent-child relation */
+void
+free_pcr (struct hash_elem *e, void *x UNUSED)
+{
+  struct parent_child_relation *pcr =
+         hash_entry (e, struct parent_child_relation, elem);
+
+  lock_acquire(&pcr->lock);
+  pcr->parent_is_dead = true;
+  if (pcr->child_is_dead)
+    {
+      lock_release(&pcr->lock);
+      free(pcr);
+    }
+  else
+  lock_release(&pcr->lock);
+}
+
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
    general and it is possible in this case only because loader.S
@@ -123,6 +198,11 @@ thread_init (void)
 void
 thread_start (void) 
 {
+  #ifdef USERPROG
+    if (!hash_init (&thread_current ()->children_pcrs,
+                    pcr_hash, pcr_hash_cmp, NULL))
+    PANIC ("Unable to initialise children hashmap for the OS");
+  #endif
   /* Create the idle thread. */
   struct semaphore idle_started;
   sema_init (&idle_started, 0);
@@ -270,6 +350,15 @@ thread_create (const char *name, int priority,
   init_thread (t, name, priority, cur->nice, cur->recent_cpu);
   tid = t->tid = allocate_tid ();
 
+  #ifdef USERPROG
+    struct parent_child_relation *pcr = pcr_init (t->tid);
+    if (pcr == NULL)
+    return TID_ERROR;
+
+    t->parent_pcr = pcr;
+    hash_insert (&cur->children_pcrs, &pcr->elem);
+  #endif
+
   /* Prepare thread for first run by initializing its stack.
      Do this atomically so intermediate values for the 'stack' 
      member cannot be observed. */
@@ -289,6 +378,12 @@ thread_create (const char *name, int priority,
   sf = alloc_frame (t, sizeof *sf);
   sf->eip = switch_entry;
   sf->ebp = 0;
+
+  #ifdef USERPROG
+    if (!hash_init (&thread_current ()->children_pcrs,
+                    pcr_hash, pcr_hash_cmp, NULL))
+    return TID_ERROR;
+  #endif
 
   intr_set_level (old_level);
 
