@@ -38,7 +38,7 @@ status of 0 indicates success and nonzero values indicate errors.*/
 static pid_t
 exec(const char *cmd_line)
 {
-  if (!char_ptr_valid ((char *) cmd_line, PGSIZE)) {
+  if (!is_user_vaddr(cmd_line)) {
     exit(EXIT_ERROR);
     NOT_REACHED();
   }
@@ -87,28 +87,24 @@ open (const char *file)
   return f;
 }
 
-static int
-write (int fd, const void *buffer, unsigned size)
-{
-  if (!ptr_valid ((void *) buffer, size, sizeof (uint8_t)))
-  {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  if (fd == STDOUT_FILENO)
-  {
-    putbuf ((const char *) buffer, size);
+static int 
+write(int fd, const void *buffer, unsigned size) {
+  if (fd == STDOUT_FILENO) {
+    // Writing to console (STDOUT)
+    putbuf(buffer, size);
     return size;
   }
 
-  if (fd <= 1)
-  {
+  struct file *file = process_get_file(fd); // TODO
+  if (file == NULL) {
     return EXIT_ERROR;
   }
 
-  struct thread *t = thread_current();
-  // TODO
+  lock_acquire(&fs_global_lock);
+  int bytes_written = file_write(file, buffer, size);
+  lock_release(&fs_global_lock);
+  
+  return bytes_written;
 }
 
 static int 
@@ -133,10 +129,20 @@ syscall_init (void)
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
-  int syscall_num = *(int *)(f->esp);  // Extract system call number from stack
+  uint32_t *stack_pointer = f->esp;
+
+  // Extract system call number from stack
+  int syscall_num = *(int *)(stack_pointer);
+
   /* Checks if syscall_num is a user virtual address. */ 
-  if (!is_user_vaddr(f->esp)){ 
-    thread_exit(); 
+  if (!is_user_vaddr(stack_pointer)) { 
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  if (!ptr_valid (stack_pointer, 1, sizeof (uint32_t))) {
+    exit (EXIT_KILLED);
+    NOT_REACHED ();
   }
 
   switch (syscall_num)
