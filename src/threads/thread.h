@@ -3,7 +3,10 @@
 
 #include <debug.h>
 #include <list.h>
+#include <hash.h>
 #include <stdint.h>
+#include "synch.h"
+#include "filesys/file.h"
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -29,6 +32,18 @@ typedef int tid_t;
 #define NICE_MAX 20                     /* Highest niceness. */
 
 #define RCPU_DEFAULT 0                  /* Default Recent CPU. */
+
+struct parent_child_relation            /* Struct for parent-child relation. */
+  {
+    tid_t child_id;                     /* Child thread's identifier. */
+    int child_status;                   /* Child thread's exit status. */
+    bool parent_is_dead;                /* Parent thread's dead status. */
+    bool child_is_dead;                 /* Child thread's dead status. */
+    bool child_is_loaded;               /* Child thread's loaded status. */
+    struct hash_elem elem;              /* Hash elem for the relation. */
+    struct semaphore sema;              /* Sema used to wait for child. */
+    struct lock lock;                   /* Parent-child's relation lock. */
+  };
 
 /* A kernel thread or user process.
 
@@ -107,11 +122,14 @@ struct thread
     /* Additional properties for User Programs. */
     int exit_status;
 
-#ifdef USERPROG
+  #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
-#endif
 
+    struct parent_child_relation *parent_pcr;
+                                        /* Pointer to parent's PCR. */
+    struct hash children_pcrs;          /* Stores PCRs for children. */
+  #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
   };
@@ -120,6 +138,14 @@ struct thread
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
+
+/* Parent-child relation functions */
+struct parent_child_relation *pcr_init (tid_t);
+struct parent_child_relation *get_pcr (tid_t, struct hash *);
+unsigned pcr_hash (const struct hash_elem *e, void *);
+bool pcr_hash_cmp (const struct hash_elem *a, const struct hash_elem *b,
+                   void *);
+void free_pcr (struct hash_elem *, void * UNUSED);
 
 void thread_init (void);
 void thread_start (void);
