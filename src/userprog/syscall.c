@@ -85,6 +85,14 @@ open (const char *file)
   return f;
 }
 
+/* Retrieves the file corresponding to a file descriptor `fd`.
+   Returns a pointer to the file if found,
+   or NULL if the file descriptor is invalid. */
+struct file *process_get_file(int fd)
+{
+  // TODO
+}
+
 static int 
 write(int fd, const void *buffer, unsigned size) {
   if (fd == STDOUT_FILENO) {
