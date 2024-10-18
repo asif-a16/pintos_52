@@ -120,15 +120,14 @@ struct thread
     /* Additional properties for Advanced Scheduler. */
     int nice;
 
-#ifdef USERPROG
+  #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
 
     struct parent_child_relation *parent_pcr;
                                         /* Pointer to parent's PCR. */
     struct hash children_pcrs;          /* Stores PCRs for children. */
-#endif
-
+  #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
   };

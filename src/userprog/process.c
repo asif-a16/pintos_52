@@ -55,13 +55,13 @@ process_execute (const char *file_name)
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
   else
-    {
-      struct parent_child_relation *pcr = get_pcr (tid,
-             &thread_current ()->children_pcrs);
-      sema_down (&pcr->sema);
-      if (!pcr->child_is_loaded)
-      tid = TID_ERROR;
-    }
+  {
+    struct parent_child_relation *pcr = get_pcr (tid,
+           &thread_current ()->children_pcrs);
+    sema_down (&pcr->sema);
+    if (!pcr->child_is_loaded)
+    tid = TID_ERROR;
+  }
   return tid;
 }
 
@@ -151,9 +151,6 @@ start_process (void *file_name_)
 int
 process_wait (tid_t child_tid UNUSED) 
 {
-  while (true) {
-    //infinite loop
-  }
   return -1;
 }
 
