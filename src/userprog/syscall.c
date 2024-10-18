@@ -140,11 +140,6 @@ syscall_handler (struct intr_frame *f UNUSED)
     NOT_REACHED();
   }
 
-  if (!ptr_valid (stack_pointer, 1, sizeof (uint32_t))) {
-    exit (EXIT_KILLED);
-    NOT_REACHED ();
-  }
-
   switch (syscall_num)
   {
   case  SYS_HALT:
@@ -152,7 +147,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     break;
 
   case  SYS_EXIT:
-    exit_handler();
+    // exit_handler();
     break;
   
   default:
