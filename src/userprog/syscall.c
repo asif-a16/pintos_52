@@ -134,6 +134,10 @@ static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
   int syscall_num = *(int *)(f->esp);  // Extract system call number from stack
+  /* Checks if syscall_num is a user virtual address. */ 
+  if (!is_user_vaddr(f->esp)){ 
+    thread_exit(); 
+  }
 
   switch (syscall_num)
   {
