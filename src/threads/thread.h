@@ -36,7 +36,7 @@ typedef int tid_t;
 struct parent_child_relation            /* Struct for parent-child relation. */
   {
     tid_t child_id;                     /* Child thread's identifier. */
-    int child_status;                   /* Child thread's status. */
+    int child_status;                   /* Child thread's exit status. */
     bool parent_is_dead;                /* Parent thread's dead status. */
     bool child_is_dead;                 /* Child thread's dead status. */
     bool child_is_loaded;               /* Child thread's loaded status. */

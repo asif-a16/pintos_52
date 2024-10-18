@@ -50,10 +50,18 @@ process_execute (const char *file_name)
   strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
 
   strtok_r (fn, " ", &save_ptr);
-  /* Create a new thread to execute FILE_NAME. */
+  /* Create a new thread with fn (the first argument) as it's name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
+  else
+    {
+      struct parent_child_relation *pcr = get_pcr (tid,
+             &thread_current ()->children_pcrs);
+      sema_down (&pcr->sema);
+      if (!pcr->child_is_loaded)
+      tid = TID_ERROR;
+    }
   return tid;
 }
 
@@ -75,6 +83,12 @@ start_process (void *file_name_)
   success = load (thread_name (), &if_.eip, &if_.esp);
   int arg_count = 0, argv_bytes = 0;  // Number of args and padding
   char *esp_copy = if_.esp;           // Creates a copy of the pointer
+
+  struct thread *cur = thread_current ();
+  lock_acquire (&cur->parent_pcr->lock);
+  cur->parent_pcr->child_is_loaded = success;
+  lock_release (&cur->parent_pcr->lock);
+  sema_up (&cur->parent_pcr->sema);
 
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
@@ -110,8 +124,6 @@ start_process (void *file_name_)
 
   /* If load failed, quit. */
   palloc_free_page (file_name);
-  if (!success)
-    thread_exit ();
 
   /* Start the user process by simulating a return from an
      interrupt, implemented by intr_exit (in
@@ -121,6 +133,10 @@ start_process (void *file_name_)
      and jump to it. */
   asm volatile ("movl %0, %%esp; jmp intr_exit" : : "g" (&if_) : "memory");
   NOT_REACHED ();
+
+  exit:
+    palloc_free_page (file_name);
+    thread_exit ();
 }
 
 /* Waits for thread TID to die and returns its exit status. 
