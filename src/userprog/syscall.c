@@ -52,7 +52,7 @@ exec(const char *cmd_line)
 static int
 wait(pid_t pid) 
 {
-  // TODO: Implement wait by using process_wait() which waits for the child to exit
+  return process_wait(pid);
 }
 
 static bool 
