@@ -90,6 +90,16 @@ struct file_descriptor_entry {
     struct hash_elem hash_elem;
 };
 
+/* Hash function for file descriptors */
+unsigned 
+fd_hash(const struct hash_elem *e, void *aux UNUSED) 
+{
+  struct file_descriptor_entry *f =
+    hash_entry(e, struct file_descriptor_entry, hash_elem);
+    
+  return hash_int(f->fd);
+}
+
 /* Initialises a new parent-child relation and
    ensures there is space in memory for it. */
 struct parent_child_relation *
