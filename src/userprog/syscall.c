@@ -23,7 +23,7 @@ halt(void)
 }
 
 static void
-exit(int status) 
+syscall_exit(int status) 
 {
   /*Terminates the current user program, sending its exit status to the kernel. If the process’s
 parent waits for it (see below), this is the status that will be returned. Conventionally, a
@@ -93,7 +93,7 @@ write(int fd, const void *buffer, unsigned size) {
     return size;
   }
 
-  struct file *file = process_get_file(fd); // TODO
+  struct file *file = process_get_file(fd);
   if (file == NULL) {
     return EXIT_ERROR;
   }
@@ -144,9 +144,19 @@ syscall_handler (struct intr_frame *f UNUSED)
     halt();
     break;
 
-  case  SYS_EXIT:
-    // exit_handler();
+  case SYS_EXIT: {
+    if (!is_user_vaddr(stack_pointer + 1)) { 
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Extract the exit status from the user stack.
+    int status = *(int *)(stack_pointer + 1);
+
+    syscall_exit(status);
+    NOT_REACHED();
     break;
+  }
   
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
