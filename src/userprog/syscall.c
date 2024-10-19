@@ -101,9 +101,9 @@ static struct file *process_get_file(int fd)
       hash_entry(e, struct file_descriptor_entry, hash_elem);
       
       return f_entry->file;
-  } else {
-      return NULL;  // Invalid file descriptor
   }
+  
+  return NULL;  // Invalid file descriptor
 }
 
 static int 
