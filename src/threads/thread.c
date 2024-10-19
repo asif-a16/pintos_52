@@ -84,6 +84,12 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
+struct file_descriptor_entry {
+    int fd;                   // File descriptor
+    struct file *file;        // Pointer to the open file
+    struct hash_elem hash_elem;
+};
+
 /* Initialises a new parent-child relation and
    ensures there is space in memory for it. */
 struct parent_child_relation *
@@ -180,6 +186,9 @@ thread_init (void)
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);
+
+  // Initialize the open_files hashmap for each thread
+  hash_init(&t->open_files, fd_hash, fd_hash_cmp, NULL);
 
   for (int i = 0; i < PRI_MAX + 1; i++)
   {
