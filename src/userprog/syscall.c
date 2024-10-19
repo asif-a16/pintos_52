@@ -23,7 +23,7 @@ halt(void)
 }
 
 static void
-syscall_exit(int status) 
+exit(int status) 
 {
   /*Terminates the current user program, sending its exit status to the kernel. If the process’s
 parent waits for it (see below), this is the status that will be returned. Conventionally, a
@@ -36,16 +36,22 @@ status of 0 indicates success and nonzero values indicate errors.*/
 static pid_t
 exec(const char *cmd_line)
 {
-  if (!is_user_vaddr(cmd_line)) {
+  if (cmd_line == NULL || !is_user_vaddr(cmd_line)) {
     exit(EXIT_ERROR);
     NOT_REACHED();
   }
 
   lock_acquire(&fs_global_lock);
-  int executable = process_execute(cmd_line);
+  tid_t tid = process_execute(cmd_line);
   lock_release(&fs_global_lock);
-  return executable;
+
+  if (tid == TID_ERROR) {
+    return EXIT_ERROR;
+  }
+
+  return tid;
 }
+
 
 static int
 wait(pid_t pid) 
@@ -153,8 +159,34 @@ syscall_handler (struct intr_frame *f UNUSED)
     // Extract the exit status from the user stack.
     int status = *(int *)(stack_pointer + 1);
 
-    syscall_exit(status);
+    exit(status);
     NOT_REACHED();
+    break;
+  }
+
+  case SYS_EXEC: {
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the command line argument from the stack.
+    const char *cmd_line = *(const char **)(stack_pointer + 1);
+
+    f->eax = exec(cmd_line);
+    break;
+  }
+
+  case SYS_WAIT: {
+    if (!is_user_vaddr(stack_pointer + 1)) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Extract the child_tid argument from the stack.
+    tid_t child_tid = *(tid_t *)(stack_pointer + 1);
+
+    f->eax = wait(child_tid);
     break;
   }
   
