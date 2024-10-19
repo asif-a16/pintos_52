@@ -90,7 +90,20 @@ open (const char *file)
    or NULL if the file descriptor is invalid. */
 struct file *process_get_file(int fd)
 {
-  // TODO
+  struct thread *cur = thread_current();
+  
+  struct file_descriptor_entry f_temp;
+  f_temp.fd = fd;  // Temporary structure for lookup
+  struct hash_elem *e = hash_find(&cur->open_files, &f_temp.hash_elem);
+
+  if (e != NULL) {
+      struct file_descriptor_entry *f_entry =
+       hash_entry(e, struct file_descriptor_entry, hash_elem);
+       
+      return f_entry->file;
+  } else {
+      return NULL;  // Invalid file descriptor
+  }
 }
 
 static int 
