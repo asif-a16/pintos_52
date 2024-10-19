@@ -8,7 +8,7 @@
 #include "threads/thread.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
-#include <stdlib.h> // TEMP
+#include "devices/shutdown.h"
 
 static struct lock fs_global_lock;
 typedef tid_t pid_t;
@@ -23,7 +23,7 @@ halt(void)
 }
 
 static void
-exit_handler(int status) 
+exit(int status) 
 {
   /*Terminates the current user program, sending its exit status to the kernel. If the process’s
 parent waits for it (see below), this is the status that will be returned. Conventionally, a
@@ -72,14 +72,14 @@ remove (const char *file )
   return if_success;
 }
 
-static int 
+static struct file *
 open (const char *file) 
 {
   lock_acquire(&fs_global_lock);
   struct file *f = filesys_open(file);
   if (f == NULL) {
     lock_release(&fs_global_lock);
-    return -1; // Cannot open file
+    thread_exit();
   }
   // 
   lock_release(&fs_global_lock);
