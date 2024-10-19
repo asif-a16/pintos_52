@@ -31,7 +31,6 @@ status of 0 indicates success and nonzero values indicate errors.*/
   struct thread *curr = thread_current ();
   curr->exit_status = status;
 	thread_exit ();
-  
 }
 
 static pid_t
@@ -133,7 +132,7 @@ filesize (int fd)
   //need function to get file
   struct file *f = process_get_file(fd);
   if (f == NULL) {
-    return -1;
+    return EXIT_ERROR;
   }  
   return file_length(f);
 
