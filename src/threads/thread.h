@@ -45,6 +45,12 @@ struct parent_child_relation            /* Struct for parent-child relation. */
     struct lock lock;                   /* Parent-child's relation lock. */
   };
 
+struct file_descriptor_entry {
+  int fd;                   // File descriptor
+  struct file *file;        // Pointer to the open file
+  struct hash_elem hash_elem;
+};
+
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The
@@ -122,6 +128,8 @@ struct thread
     /* Additional properties for User Programs. */
     int exit_status;
 
+    struct hash open_files;  // Hashmap for file descriptors
+
   #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
@@ -129,7 +137,6 @@ struct thread
     struct parent_child_relation *parent_pcr;
                                         /* Pointer to parent's PCR. */
     struct hash children_pcrs;          /* Stores PCRs for children. */
-    struct hash open_files;  // Hashmap for file descriptors
   #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
@@ -139,6 +146,11 @@ struct thread
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
+
+/* File descriptor functions */
+unsigned fd_hash(const struct hash_elem *e, void *aux UNUSED);
+bool fd_hash_cmp(const struct hash_elem *a, const struct hash_elem *b,
+                  void *aux UNUSED);
 
 /* Parent-child relation functions */
 struct parent_child_relation *pcr_init (tid_t);

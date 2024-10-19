@@ -84,12 +84,6 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
-struct file_descriptor_entry {
-    int fd;                   // File descriptor
-    struct file *file;        // Pointer to the open file
-    struct hash_elem hash_elem;
-};
-
 /* Hash function for file descriptors */
 unsigned 
 fd_hash(const struct hash_elem *e, void *aux UNUSED) 
@@ -212,9 +206,6 @@ thread_init (void)
   list_init (&ready_list);
   list_init (&all_list);
 
-  // Initialize the open_files hashmap for each thread
-  hash_init(&t->open_files, fd_hash, fd_hash_cmp, NULL);
-
   for (int i = 0; i < PRI_MAX + 1; i++)
   {
     list_init (&bsd_ready_threads[i]);
@@ -237,6 +228,13 @@ thread_start (void)
                     pcr_hash, pcr_hash_cmp, NULL))
     PANIC ("Unable to initialise children hashmap for the OS");
   #endif
+
+  #ifdef USERPROG
+    // Initialize the open_files hashmap for each thread
+    if (!hash_init(&thread_current ()->open_files, fd_hash, fd_hash_cmp, NULL))
+    PANIC ("Unable to initialise open files hashmap for the OS");
+  #endif
+  
   /* Create the idle thread. */
   struct semaphore idle_started;
   sema_init (&idle_started, 0);
