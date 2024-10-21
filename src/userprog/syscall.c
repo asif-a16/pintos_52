@@ -22,6 +22,13 @@ halt(void)
   shutdown_power_off();
 }
 
+/* Freeing function for each file descriptor entry */
+void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
+    struct file_descriptor_entry *f_entry = hash_entry(e, struct file_descriptor_entry, hash_elem);
+    file_close(f_entry->file);
+    free(f_entry);
+}
+
 static void
 exit(int status) 
 {
