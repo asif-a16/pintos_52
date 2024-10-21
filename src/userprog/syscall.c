@@ -212,6 +212,31 @@ syscall_handler (struct intr_frame *f UNUSED)
     f->eax = wait(child_tid);
     break;
   }
+
+  case SYS_CREATE: {
+    // Check if the first argument (pointer to filename) and second argument (file size) are valid
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1)) || 
+        !is_user_vaddr(stack_pointer + 2)) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the file name from the stack
+    const char *file = *(const char **)(stack_pointer + 1);
+
+    // Retrieve the file size from the stack
+    unsigned initial_size = *(unsigned *)(stack_pointer + 2);
+
+    // Validate the file name
+    if (file == NULL || !file[0]) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+    
+    f->eax = filesys_create(file, initial_size);
+    break;
+}
+
   
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
