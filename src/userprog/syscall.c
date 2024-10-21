@@ -30,15 +30,25 @@ void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
   free(f_entry);
 }
 
+/* Terminates the current user program, sending its exit status to the kernel.
+If the process’s parent waits for it (see below), this is the status that will
+be returned. Conventionally, a status of 0 indicates success and nonzero values
+indicate errors. */
 static void
 exit(int status) 
 {
-  /*Terminates the current user program, sending its exit status to the kernel. If the process’s
-parent waits for it (see below), this is the status that will be returned. Conventionally, a
-status of 0 indicates success and nonzero values indicate errors.*/
-  struct thread *curr = thread_current ();
-  curr->exit_status = status;
-	thread_exit ();
+  struct thread *cur = thread_current ();
+
+  struct parent_child_relation *parent = cur->parent_pcr;
+  if (parent != NULL)
+  {
+    parent->child_status = status;
+  } else {
+    cur->status = status;
+  }
+
+  hash_destroy (&cur->open_files, free_fd_entry);
+  thread_exit ();
 }
 
 static pid_t
