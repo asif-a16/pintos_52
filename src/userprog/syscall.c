@@ -70,7 +70,6 @@ exec(const char *cmd_line)
   return tid;
 }
 
-
 static int
 wait(pid_t pid) 
 {
@@ -80,6 +79,12 @@ wait(pid_t pid)
 static bool 
 create (const char *file, unsigned initial_size) 
 {
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
   lock_acquire(&fs_global_lock);
   bool if_success = filesys_create(file, initial_size);
   lock_release(&fs_global_lock);
