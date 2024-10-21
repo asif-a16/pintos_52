@@ -109,14 +109,21 @@ remove (const char *file )
 static struct file *
 open (const char *file) 
 {
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
   lock_acquire(&fs_global_lock);
   struct file *f = filesys_open(file);
-  if (f == NULL) {
-    lock_release(&fs_global_lock);
-    thread_exit();
-  }
-  // 
   lock_release(&fs_global_lock);
+  
+  if (f == NULL) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
   return f;
 }
 
@@ -252,7 +259,7 @@ syscall_handler (struct intr_frame *f UNUSED)
 
     // Retrieve the file name from the stack
     const char *file = *(const char **)(stack_pointer + 1);
-    
+
     if (file == NULL || !file[0]) {
         exit(EXIT_ERROR);
         NOT_REACHED();
