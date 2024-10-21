@@ -241,7 +241,26 @@ syscall_handler (struct intr_frame *f UNUSED)
 
     f->eax = filesys_create(file, initial_size);
     break;
-}
+  }
+
+  case SYS_REMOVE: {
+    // Validate the first argument (pointer to the filename)
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the file name from the stack
+    const char *file = *(const char **)(stack_pointer + 1);
+    
+    if (file == NULL || !file[0]) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    f->eax = filesys_remove(file);
+    break;
+  }
 
   
   default:
