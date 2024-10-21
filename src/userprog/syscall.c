@@ -94,6 +94,12 @@ create (const char *file, unsigned initial_size)
 static bool
 remove (const char *file ) 
 {
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
   lock_acquire(&fs_global_lock);
   bool if_success = filesys_remove(file);
   lock_release(&fs_global_lock);
@@ -232,7 +238,7 @@ syscall_handler (struct intr_frame *f UNUSED)
         exit(EXIT_ERROR);
         NOT_REACHED();
     }
-    
+
     f->eax = filesys_create(file, initial_size);
     break;
 }
