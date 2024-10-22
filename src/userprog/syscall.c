@@ -1,20 +1,280 @@
+#include "filesys/file.h"
+#include "filesys/filesys.h"
+#include "userprog/process.h"
 #include "userprog/syscall.h"
 #include <stdio.h>
 #include <syscall-nr.h>
 #include "threads/interrupt.h"
 #include "threads/thread.h"
+#include "threads/synch.h"
+#include "threads/vaddr.h"
+#include "devices/shutdown.h"
+
+static struct lock fs_global_lock;
+typedef tid_t pid_t;
 
 static void syscall_handler (struct intr_frame *);
+
+/* The halt() function that calls shutdown_power_off(). */
+static void
+halt(void) 
+{
+  shutdown_power_off();
+}
+
+/* Freeing function for each file descriptor entry */
+void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
+  struct file_descriptor_entry *f_entry =
+    hash_entry(e, struct file_descriptor_entry, hash_elem);
+  file_close(f_entry->file);
+  free(f_entry);
+}
+
+/* Terminates the current user program, sending its exit status to the kernel.
+If the process’s parent waits for it (see below), this is the status that will
+be returned. Conventionally, a status of 0 indicates success and nonzero values
+indicate errors. */
+static void
+exit(int status) 
+{
+  struct thread *cur = thread_current ();
+
+  struct parent_child_relation *parent = cur->parent_pcr;
+  if (parent != NULL)
+  {
+    parent->child_status = status;
+  } else {
+    cur->status = status;
+  }
+
+  hash_destroy (&cur->open_files, free_fd_entry);
+  thread_exit ();
+}
+
+static pid_t
+exec(const char *cmd_line)
+{
+  if (cmd_line == NULL || !is_user_vaddr(cmd_line)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  lock_acquire(&fs_global_lock);
+  tid_t tid = process_execute(cmd_line);
+  lock_release(&fs_global_lock);
+
+  if (tid == TID_ERROR) {
+    return EXIT_ERROR;
+  }
+
+  return tid;
+}
+
+static int
+wait(pid_t pid) 
+{
+  return process_wait(pid);
+}
+
+static bool 
+create (const char *file, unsigned initial_size) 
+{
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
+  lock_acquire(&fs_global_lock);
+  bool if_success = filesys_create(file, initial_size);
+  lock_release(&fs_global_lock);
+  return if_success;
+}
+
+static bool
+remove (const char *file ) 
+{
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
+  lock_acquire(&fs_global_lock);
+  bool if_success = filesys_remove(file);
+  lock_release(&fs_global_lock);
+  return if_success;
+}
+
+static struct file *
+open (const char *file) 
+{
+  if (!is_user_vaddr(file))
+  {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  lock_acquire(&fs_global_lock);
+  struct file *f = filesys_open(file);
+  lock_release(&fs_global_lock);
+  
+  if (f == NULL) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  return f;
+}
+
+static int 
+write(int fd, const void *buffer, unsigned size) {
+  if (fd == STDOUT_FILENO) {
+    // Writing to console (STDOUT)
+    putbuf(buffer, size);
+    return size;
+  }
+
+  struct file *file = process_get_file(fd);
+  if (file == NULL) {
+    return EXIT_ERROR;
+  }
+
+  lock_acquire(&fs_global_lock);
+  int bytes_written = file_write(file, buffer, size);
+  lock_release(&fs_global_lock);
+  
+  return bytes_written;
+}
+
+static int 
+filesize (int fd) 
+{
+  //need function to get file
+  struct file *f = process_get_file(fd);
+  if (f == NULL) {
+    return EXIT_ERROR;
+  }  
+  return file_length(f);
+
+}
 
 void
 syscall_init (void) 
 {
+  lock_init(&fs_global_lock);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
+  uint32_t *stack_pointer = f->esp;
+
+  // Extract system call number from stack
+  int syscall_num = *(int *)(stack_pointer);
+
+  /* Checks if syscall_num is a user virtual address. */ 
+  if (!is_user_vaddr(stack_pointer)) { 
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  switch (syscall_num)
+  {
+  case  SYS_HALT:
+    halt();
+    break;
+
+  case SYS_EXIT: {
+    if (!is_user_vaddr(stack_pointer + 1)) { 
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Extract the exit status from the user stack.
+    int status = *(int *)(stack_pointer + 1);
+
+    exit(status);
+    NOT_REACHED();
+    break;
+  }
+
+  case SYS_EXEC: {
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the command line argument from the stack.
+    const char *cmd_line = *(const char **)(stack_pointer + 1);
+
+    f->eax = exec(cmd_line);
+    break;
+  }
+
+  case SYS_WAIT: {
+    if (!is_user_vaddr(stack_pointer + 1)) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Extract the child_tid argument from the stack.
+    tid_t child_tid = *(tid_t *)(stack_pointer + 1);
+
+    f->eax = wait(child_tid);
+    break;
+  }
+
+  case SYS_CREATE: {
+    // Check if the first argument (pointer to filename) and second argument (file size) are valid
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1)) || 
+        !is_user_vaddr(stack_pointer + 2)) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the file name from the stack
+    const char *file = *(const char **)(stack_pointer + 1);
+
+    // Retrieve the file size from the stack
+    unsigned initial_size = *(unsigned *)(stack_pointer + 2);
+
+    // Validate the file name
+    if (file == NULL || !file[0]) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    f->eax = filesys_create(file, initial_size);
+    break;
+  }
+
+  case SYS_REMOVE: {
+    // Validate the first argument (pointer to the filename)
+    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the file name from the stack
+    const char *file = *(const char **)(stack_pointer + 1);
+
+    if (file == NULL || !file[0]) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    f->eax = filesys_remove(file);
+    break;
+  }
+
+  
+  default:
+    printf("Unknown syscall number: %d\n", syscall_num);
+    break;
+  }
+
   printf ("system call!\n");
   thread_exit ();
 }
