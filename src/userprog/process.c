@@ -148,9 +148,19 @@ start_process (void *file_name_)
  * This function will be implemented in task 2.
  * For now, it does nothing. */
 int
-process_wait (tid_t child_tid UNUSED) 
+process_wait (tid_t child_tid)
 {
-  return -1;
+  struct thread *cur = thread_current ();
+  struct parent_child_relation *child_pcr = get_pcr (child_tid,
+                                                     &cur->children_pcrs);
+
+  sema_down (&child_pcr->sema);
+  hash_delete (&cur->children_pcrs, &child_pcr->elem);
+
+  int child_status = child_pcr->child_status;
+  free(child_pcr);
+
+  return child_status;
 }
 
 /* Retrieves the file corresponding to a file descriptor `fd`.
@@ -196,6 +206,20 @@ process_exit (void)
       cur->pagedir = NULL;
       pagedir_activate (NULL);
       pagedir_destroy (pd);
+    }
+
+  hash_destroy (&cur->children_pcrs, free_pcr);
+  lock_acquire (&cur->parent_pcr->lock);
+  sema_up (&cur->parent_pcr->sema);
+  if (cur->parent_pcr->parent_is_dead)
+    {
+      lock_release (&cur->parent_pcr->lock);
+      free (cur->parent_pcr);
+    }
+  else
+    {
+      cur->parent_pcr->child_is_dead = true;
+      lock_release (&cur->parent_pcr->lock);
     }
 }
 
