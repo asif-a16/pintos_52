@@ -84,31 +84,6 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
-/* Hash function for file descriptors */
-unsigned 
-fd_hash(const struct hash_elem *e, void *aux UNUSED) 
-{
-  struct file_descriptor_entry *f =
-    hash_entry(e, struct file_descriptor_entry, hash_elem);
-    
-  return hash_int(f->fd);
-}
-
-/* Comparator function for file descriptors */
-bool 
-fd_hash_cmp(const struct hash_elem *a,
-                  const struct hash_elem *b,
-                  void *aux UNUSED) 
-{
-  struct file_descriptor_entry *f_a =
-    hash_entry(a, struct file_descriptor_entry, hash_elem);
-
-  struct file_descriptor_entry *f_b =
-    hash_entry(b, struct file_descriptor_entry, hash_elem);
-    
-  return f_a->fd < f_b->fd;
-}
-
 /* Initialises a new parent-child relation and
    ensures there is space in memory for it. */
 struct parent_child_relation *
@@ -228,13 +203,6 @@ thread_start (void)
                     pcr_hash, pcr_hash_cmp, NULL))
     PANIC ("Unable to initialise children hashmap for the OS");
   #endif
-
-  #ifdef USERPROG
-    // Initialize the open_files hashmap for each thread
-    if (!hash_init(&thread_current ()->open_files, fd_hash, fd_hash_cmp, NULL))
-    PANIC ("Unable to initialise open files hashmap for the OS");
-  #endif
-  
   /* Create the idle thread. */
   struct semaphore idle_started;
   sema_init (&idle_started, 0);
@@ -261,8 +229,8 @@ update_load_avg(void) {
   {
     ready_threads += list_size (&bsd_ready_threads[i]);
   }
-  // load_avg = FP_ADD(FP_MULTIPLY (FP_DIVIDE_INT (INT_TO_FP (59), 60), load_avg),
-  //            FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
+  load_avg = FP_ADD(FP_MULTIPLY (FP_DIVIDE_INT (INT_TO_FP (59), 60), load_avg),
+             FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
 }
 
 static void
