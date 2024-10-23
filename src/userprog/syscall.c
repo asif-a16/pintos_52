@@ -429,6 +429,20 @@ syscall_handler (struct intr_frame *f UNUSED)
   break;
   }
 
+  case SYS_TELL: {
+  // Validate the first argument (fd)
+  if (!is_user_vaddr(stack_pointer + 1)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the file descriptor from the stack
+  int fd = *(int *)(stack_pointer + 1);
+
+  f->eax = tell(fd);
+  break;
+  }
+
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
     break;
