@@ -151,13 +151,16 @@ write(int fd, const void *buffer, unsigned size) {
 static int 
 filesize (int fd) 
 {
-  //need function to get file
   struct file *f = process_get_file(fd);
   if (f == NULL) {
     return EXIT_ERROR;
-  }  
-  return file_length(f);
+  }
 
+  lock_acquire(&fs_global_lock);
+  int file_len = file_length(f);
+  lock_release(&fs_global_lock);
+
+  return file_len;
 }
 
 void
@@ -285,7 +288,7 @@ syscall_handler (struct intr_frame *f UNUSED)
         break;
     }
 
-    f->eax = open (file);
+    f->eax = open(file);
     break;
   }
 
