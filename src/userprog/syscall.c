@@ -222,6 +222,12 @@ tell (int fd)
   return position;
 }
 
+static void
+close (int fd)
+{
+  
+}
+
 void
 syscall_init (void) 
 {
