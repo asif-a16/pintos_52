@@ -225,7 +225,14 @@ tell (int fd)
 static void
 close (int fd)
 {
-  
+  struct file *f = process_get_file(fd);
+  if (f == NULL) {
+    return EXIT_ERROR;
+  }
+
+  struct thread *cur = thread_current();
+  hash_delete(&cur->open_files, &f->hash_elem);
+  file_close(f);
 }
 
 void
