@@ -194,6 +194,12 @@ read (int fd, void *buffer, unsigned size) {
   return bytes_read;
 }
 
+static void
+seek (int fd, unsigned position)
+{
+  
+}
+
 void
 syscall_init (void) 
 {
@@ -381,7 +387,7 @@ syscall_handler (struct intr_frame *f UNUSED)
     NOT_REACHED();
   }
 
-  f->eax = write (fd, buffer, size);
+  f->eax = write(fd, buffer, size);
   break;
   }
 
