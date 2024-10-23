@@ -210,7 +210,16 @@ seek (int fd, unsigned position)
 static unsigned
 tell (int fd)
 {
-  
+  struct file *f = process_get_file(fd);
+  if (f == NULL) {
+    return EXIT_ERROR;
+  }
+
+  lock_acquire(&fs_global_lock);
+  unsigned position = file_tell(f);
+  lock_release(&fs_global_lock);
+
+  return position;
 }
 
 void
