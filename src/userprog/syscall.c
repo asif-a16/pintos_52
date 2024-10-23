@@ -197,7 +197,14 @@ read (int fd, void *buffer, unsigned size) {
 static void
 seek (int fd, unsigned position)
 {
-  
+  struct file *f = process_get_file(fd);
+  if (f == NULL) {
+    return EXIT_ERROR;
+  }
+
+  lock_acquire(&fs_global_lock);
+  file_seek(f, position);
+  lock_release(&fs_global_lock);
 }
 
 void
