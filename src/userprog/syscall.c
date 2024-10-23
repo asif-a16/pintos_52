@@ -106,7 +106,7 @@ remove (const char *file )
   return if_success;
 }
 
-static struct file *
+static int
 open (const char *file) 
 {
   if (!is_user_vaddr(file))
@@ -119,10 +119,10 @@ open (const char *file)
   struct file *f = filesys_open(file);
   lock_release(&fs_global_lock);
   
-  if (f == NULL) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
+  if (f == NULL) { return EXIT_ERROR; }
+
+  // struct thread *cur = thread_current();
+  
 
   return f;
 }
