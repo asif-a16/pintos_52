@@ -165,14 +165,33 @@ filesize (int fd)
 
 static int
 read (int fd, void *buffer, unsigned size) {
-  // Validate the buffer pointer.
+  // Validate the buffer pointer
   if (buffer == NULL || !is_user_vaddr(buffer) ||
     !is_user_vaddr(buffer + size)) {
       exit(EXIT_ERROR);
       NOT_REACHED();
   }
 
-  return -1;
+  // Handle reading from standard input
+  if (fd == STDIN_FILENO) {
+    unsigned i;
+    char *buf = (char *) buffer;
+    for (i = 0; i < size; i++) {
+      buf[i] = input_getc();  // Read one character at a time from the keyboard
+    }
+    return size;  // Return the number of bytes read
+  }
+
+  struct file *f = process_get_file(fd);
+  if (f == NULL) {
+    return EXIT_ERROR;
+  }
+
+  lock_acquire(&fs_global_lock);
+  int bytes_read = file_read(f, buffer, size);
+  lock_release(&fs_global_lock);
+
+  return bytes_read;
 }
 
 void
