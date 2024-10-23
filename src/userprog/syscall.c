@@ -397,6 +397,22 @@ syscall_handler (struct intr_frame *f UNUSED)
   f->eax = write(fd, buffer, size);
   break;
   }
+  
+  case SYS_SEEK: {
+  // Validate the first two arguments (fd and position)
+  if (!is_user_vaddr(stack_pointer + 1) ||
+      !is_user_vaddr(stack_pointer + 2)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the arguments from the stack
+  int fd = *(int *)(stack_pointer + 1);
+  unsigned position = *(unsigned *)(stack_pointer + 2);
+
+  seek(fd, position);
+  break;
+  }
 
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
