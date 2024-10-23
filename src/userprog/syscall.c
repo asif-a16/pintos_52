@@ -292,6 +292,19 @@ syscall_handler (struct intr_frame *f UNUSED)
     break;
   }
 
+  case SYS_FILESIZE: {
+    // Validate the first argument (file descriptor)
+    if (!is_user_vaddr(stack_pointer + 1)) {
+        exit(EXIT_ERROR);
+        NOT_REACHED();
+    }
+
+    // Retrieve the file descriptor from the stack
+    int fd = *(int *)(stack_pointer + 1);
+    
+    f->eax = filesize (fd);
+    break;
+  }
   
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
