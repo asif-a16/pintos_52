@@ -121,10 +121,11 @@ open (const char *file)
   
   if (f == NULL) { return EXIT_ERROR; }
 
-  // struct thread *cur = thread_current();
+  struct thread *cur = thread_current();
+  f->fd = cur->fd_id++;
   
-
-  return f;
+  if (hash_insert(&cur->open_files, &f->hash_elem) == NULL) { return f->fd; }
+  NOT_REACHED();
 }
 
 static int 
