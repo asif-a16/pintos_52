@@ -199,6 +199,10 @@ thread_tick (void)
 
       if (ticks % TIME_SLICE == 0)
       recalc_thread_priority(t, NULL);
+
+      if (highest_ready_priority_thread()->priority >= t->priority) {
+        intr_yield_on_return ();
+      }
     }
 
     if (ticks % TIMER_FREQ == 0) {
@@ -206,6 +210,10 @@ thread_tick (void)
       update_load_avg ();
       thread_foreach (update_recent_cpu,NULL);
       thread_foreach (recalc_thread_priority,NULL);
+
+      if (highest_ready_priority_thread()->priority >= t->priority) {
+        intr_yield_on_return ();
+      }
     }
   }
 
@@ -524,7 +532,7 @@ thread_set_nice (int new_nice)
   recalc_thread_priority(cur, NULL);
   /*If the running thread no longer has the highest priority, yields.*/
   /*ensure ready list to be sorted by priority*/
-  if (highest_ready_priority_thread()->priority > cur->priority) {
+  if (highest_ready_priority_thread()->priority >= cur->priority) {
     thread_yield();
   }
 }
