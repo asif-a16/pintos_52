@@ -3,6 +3,17 @@
 
 #include "filesys/off_t.h"
 #include <stdbool.h>
+#include <hash.h>
+
+/* An open file. */
+struct file 
+  {
+    struct inode *inode;        /* File's inode. */
+    off_t pos;                  /* Current position. */
+    bool deny_write;            /* Has file_deny_write() been called? */
+    int fd;                     /* File descriptor associated with the file. */
+    struct hash_elem hash_elem; /* Hash element for storing the file in the file descriptor hash table. */
+  };
 
 struct inode;
 
