@@ -128,15 +128,14 @@ struct thread
     /* Additional properties for User Programs. */
     int exit_status;
 
-    struct hash open_files;  // Hashmap for file descriptors
+    struct hash open_files;   /* Hashmap for file descriptors */
+    int fd_id;                /* Unique id for each file open */
 
   #ifdef USERPROG
     /* Owned by userprog/process.c. */
-    uint32_t *pagedir;                  /* Page directory. */
-
-    struct parent_child_relation *parent_pcr;
-                                        /* Pointer to parent's PCR. */
-    struct hash children_pcrs;          /* Stores PCRs for children. */
+    uint32_t *pagedir;                        /* Page directory. */
+    struct parent_child_relation *parent_pcr; /* Pointer to parent's PCR. */
+    struct hash children_pcrs;                /* Stores PCRs for children. */
   #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
