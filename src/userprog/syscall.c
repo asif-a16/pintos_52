@@ -165,7 +165,14 @@ filesize (int fd)
 
 static int
 read (int fd, void *buffer, unsigned size) {
-  
+  // Validate the buffer pointer.
+  if (buffer == NULL || !is_user_vaddr(buffer) ||
+    !is_user_vaddr(buffer + size)) {
+      exit(EXIT_ERROR);
+      NOT_REACHED();
+  }
+
+  return -1;
 }
 
 void
