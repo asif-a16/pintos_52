@@ -163,6 +163,11 @@ filesize (int fd)
   return file_len;
 }
 
+static int
+read (int fd, void *buffer, unsigned size) {
+  
+}
+
 void
 syscall_init (void) 
 {
@@ -301,7 +306,7 @@ syscall_handler (struct intr_frame *f UNUSED)
 
     // Retrieve the file descriptor from the stack
     int fd = *(int *)(stack_pointer + 1);
-    
+
     f->eax = filesize (fd);
     break;
   }
