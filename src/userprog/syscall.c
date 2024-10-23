@@ -361,6 +361,30 @@ syscall_handler (struct intr_frame *f UNUSED)
   break;
   }
 
+  case SYS_WRITE: {
+  // Validate the first three arguments (fd, buffer, and size)
+  if (!is_user_vaddr(stack_pointer + 1) ||
+      !is_user_vaddr(stack_pointer + 2) ||
+      !is_user_vaddr(stack_pointer + 3)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the arguments from the stack
+  int fd = *(int *)(stack_pointer + 1);
+  const void *buffer = *(const void **)(stack_pointer + 2);
+  unsigned size = *(unsigned *)(stack_pointer + 3);
+
+  // Validate the buffer
+  if (!is_user_vaddr(buffer) || !is_user_vaddr(buffer + size)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  f->eax = write (fd, buffer, size);
+  break;
+  }
+
   default:
     printf("Unknown syscall number: %d\n", syscall_num);
     break;
