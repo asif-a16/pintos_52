@@ -207,6 +207,12 @@ seek (int fd, unsigned position)
   lock_release(&fs_global_lock);
 }
 
+static unsigned
+tell (int fd)
+{
+  
+}
+
 void
 syscall_init (void) 
 {
