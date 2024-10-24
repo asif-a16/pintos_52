@@ -142,8 +142,12 @@ threads_ready (void)
 {
   return list_size (&ready_list);
 }
+
+/* Updates load_avg - the average number of threads ready to run
+   over the past minute. */
 static void 
-update_load_avg(void) {
+update_load_avg(void) 
+{
   int ready_threads = (thread_current () != idle_thread);
   for (int i = 0; i < PRI_MAX + 1; i++)
   {
@@ -153,8 +157,13 @@ update_load_avg(void) {
              FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
 }
 
+/* Recalculates priority of a given thread. Ensures new priority
+   is within bounds. If thread is READY, puts in appropriate
+   bsd_ready_threads queue. 
+   Called when recent_cpu and/or nice values are updated. */
 static void
-recalc_thread_priority(struct thread *t, void *aux UNUSED) {
+recalc_thread_priority(struct thread *t, void *aux UNUSED) 
+{
   int old_priority = t->priority;
   int32_t rcpu_div_4 = FP_DIVIDE_INT (t->recent_cpu, 4);
   int32_t nice_mult_2 = FP_MULT_INT (INT_TO_FP (t->nice), 2);
@@ -175,10 +184,14 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED) {
     }
 }
 
+/* Updates recent_cpu and recalculates priority 
+   every  second (100 timer ticks)*/
 static void
-update_recent_cpu(struct thread *t, void *x UNUSED) {
+update_recent_cpu(struct thread *t, void *x UNUSED) 
+{
   t->recent_cpu = FP_ADD_INT (FP_MULTIPLY (FP_DIVIDE (FP_MULT_INT (load_avg,2),
       FP_ADD_INT (FP_MULT_INT (load_avg, 2), 1)), t->recent_cpu), t->nice);
+  recalc_thread_priority(t, NULL);
 }
 
 /* Called by the timer interrupt handler at each timer tick.
@@ -189,10 +202,11 @@ thread_tick (void)
   struct thread *t = thread_current ();
 
   if (thread_mlfqs) {
-    /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the
-  running thread only, unless the idle thread is running*/
 
-    int ticks = timer_ticks();
+    int ticks = timer_ticks ();
+
+   /* Each time a timer interrupt occurs, recent cpu is incremented by 1 for the
+  running thread only, unless the idle thread is running */
 
     if (t != idle_thread) {
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
@@ -200,7 +214,7 @@ thread_tick (void)
       if (ticks % TIME_SLICE == 0)
       recalc_thread_priority(t, NULL);
 
-      if (highest_ready_priority_thread()->priority >= t->priority) {
+      if (highest_ready_priority_thread ()->priority >= t->priority) {
         intr_yield_on_return ();
       }
     }
@@ -209,9 +223,8 @@ thread_tick (void)
       /*calc ready threads*/
       update_load_avg ();
       thread_foreach (update_recent_cpu,NULL);
-      thread_foreach (recalc_thread_priority,NULL);
 
-      if (highest_ready_priority_thread()->priority >= t->priority) {
+      if (highest_ready_priority_thread ()->priority >= t->priority) {
         intr_yield_on_return ();
       }
     }
@@ -449,8 +462,8 @@ bool
 priority_cmp(const struct list_elem *a, const struct list_elem *b,
 			 void *x UNUSED)
 {
-  struct thread *thread_a = list_entry(a, struct thread, elem);
-  struct thread *thread_b = list_entry(b, struct thread, elem);
+  struct thread *thread_a = list_entry (a, struct thread, elem);
+  struct thread *thread_b = list_entry (b, struct thread, elem);
 
   if (thread_mlfqs)
   return thread_a->priority < thread_b->priority;
