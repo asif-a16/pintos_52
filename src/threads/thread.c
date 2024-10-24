@@ -192,7 +192,7 @@ thread_tick (void)
     /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the
   running thread only, unless the idle thread is running*/
 
-    int ticks = timer_ticks();
+    int ticks = timer_ticks ();
 
     if (t != idle_thread) {
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
@@ -200,7 +200,7 @@ thread_tick (void)
       if (ticks % TIME_SLICE == 0)
       recalc_thread_priority(t, NULL);
 
-      if (highest_ready_priority_thread()->priority >= t->priority) {
+      if (highest_ready_priority_thread ()->priority >= t->priority) {
         intr_yield_on_return ();
       }
     }
@@ -211,7 +211,7 @@ thread_tick (void)
       thread_foreach (update_recent_cpu,NULL);
       thread_foreach (recalc_thread_priority,NULL);
 
-      if (highest_ready_priority_thread()->priority >= t->priority) {
+      if (highest_ready_priority_thread ()->priority >= t->priority) {
         intr_yield_on_return ();
       }
     }
@@ -449,8 +449,8 @@ bool
 priority_cmp(const struct list_elem *a, const struct list_elem *b,
 			 void *x UNUSED)
 {
-  struct thread *thread_a = list_entry(a, struct thread, elem);
-  struct thread *thread_b = list_entry(b, struct thread, elem);
+  struct thread *thread_a = list_entry (a, struct thread, elem);
+  struct thread *thread_b = list_entry (b, struct thread, elem);
 
   if (thread_mlfqs)
   return thread_a->priority < thread_b->priority;
