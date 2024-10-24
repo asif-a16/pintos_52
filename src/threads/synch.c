@@ -245,6 +245,7 @@ lock_acquire (struct lock *lock)
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
 
+  /* For mlfqs, adds lock to the list of locks held by holder */
   if (!thread_mlfqs)
     {
       enum intr_level old_level = intr_disable ();
@@ -296,6 +297,7 @@ lock_release (struct lock *lock)
   ASSERT (lock_held_by_current_thread (lock));
 
   lock->holder = NULL;
+  /* For mlfqs, removes lock from list of locks held by holder */
   if (!thread_mlfqs)
     {
       enum intr_level old_level = intr_disable ();

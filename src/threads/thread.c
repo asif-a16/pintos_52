@@ -146,7 +146,7 @@ threads_ready (void)
 /* Updates load_avg - the average number of threads ready to run
    over the past minute. */
 static void 
-update_load_avg(void) 
+update_load_avg (void) 
 {
   int ready_threads = (thread_current () != idle_thread);
   for (int i = 0; i < PRI_MAX + 1; i++)
@@ -158,11 +158,11 @@ update_load_avg(void)
 }
 
 /* Recalculates priority of a given thread. Ensures new priority
-   is within bounds. If thread is READY, puts in appropriate
-   bsd_ready_threads queue. 
+   is within range. If thread is READY and priority changes, 
+   puts in appropriate bsd_ready_threads queue. 
    Called when recent_cpu and/or nice values are updated. */
 static void
-recalc_thread_priority(struct thread *t, void *aux UNUSED) 
+recalc_thread_priority (struct thread *t, void *aux UNUSED) 
 {
   int old_priority = t->priority;
   int32_t rcpu_div_4 = FP_DIVIDE_INT (t->recent_cpu, 4);
@@ -170,6 +170,8 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED)
   int32_t fp_priority = INT_TO_FP (PRI_MAX);
   fp_priority = FP_SUB (FP_SUB (fp_priority, rcpu_div_4), nice_mult_2);
   int new_priority = FP_ROUND_DOWN (fp_priority);
+
+  /* Ensures new priority is within range */
   if (new_priority > PRI_MAX)
   t->priority = PRI_MAX;
   else if (new_priority < PRI_MIN)
@@ -184,10 +186,10 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED)
     }
 }
 
-/* Updates recent_cpu and recalculates priority 
-   every  second (100 timer ticks)*/
+/* Updates recent_cpu and recalculates priority of a given thread.
+   Called every second (100 timer ticks) */
 static void
-update_recent_cpu(struct thread *t, void *x UNUSED) 
+update_recent_cpu (struct thread *t, void *x UNUSED) 
 {
   t->recent_cpu = FP_ADD_INT (FP_MULTIPLY (FP_DIVIDE (FP_MULT_INT (load_avg,2),
       FP_ADD_INT (FP_MULT_INT (load_avg, 2), 1)), t->recent_cpu), t->nice);
@@ -206,25 +208,36 @@ thread_tick (void)
     int ticks = timer_ticks ();
 
    /* Each time a timer interrupt occurs, recent cpu is incremented by 1 for the
-  running thread only, unless the idle thread is running */
-
-    if (t != idle_thread) {
+      running thread only, unless the idle thread is running.*/
+    if (t != idle_thread) 
+    {
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
 
-      if (ticks % TIME_SLICE == 0)
-      recalc_thread_priority(t, NULL);
+      /* Every time slice, recalculate thread priority. 
+         If current thread is no longer highest priority, 
+         or another thread has the same highest priority (for round robin), 
+         yields. */
+      if (ticks % TIME_SLICE == 0 && ticks % TIMER_FREQ != 0) 
+      {
+        recalc_thread_priority(t, NULL);
 
-      if (highest_ready_priority_thread ()->priority >= t->priority) {
-        intr_yield_on_return ();
+        if (highest_ready_priority_thread ()->priority >= t->priority) 
+        {
+          intr_yield_on_return ();
+        }
       }
     }
-
+    /* Once per second, load_avg and recent_cpu is recalculated. 
+       Recalculate priority of each thread (including current thread).
+       If current thread is no longer highest priority, 
+       or another thread has the same highest priority (for round robin), 
+       yields. */
     if (ticks % TIMER_FREQ == 0) {
-      /*calc ready threads*/
       update_load_avg ();
       thread_foreach (update_recent_cpu,NULL);
 
-      if (highest_ready_priority_thread ()->priority >= t->priority) {
+      if (highest_ready_priority_thread ()->priority >= t->priority) 
+      {
         intr_yield_on_return ();
       }
     }
@@ -354,6 +367,7 @@ thread_unblock (struct thread *t)
 
   old_level = intr_disable ();
   ASSERT (t->status == THREAD_BLOCKED);
+
   if (thread_mlfqs)
   list_push_back (&bsd_ready_threads[t->priority], &t->elem);
   else
@@ -417,7 +431,9 @@ thread_exit (void)
 }
 
 /* Yields the CPU.  The current thread is not put to sleep and
-   may be scheduled again immediately at the scheduler's whim. */
+   may be scheduled again immediately at the scheduler's whim. 
+   Current thread is pushed to the back of the ready_list or
+   to the back of the priority queue in bsd_ready_threads for mlfqs */
 void
 thread_yield (void) 
 {
@@ -517,7 +533,9 @@ thread_get_priority (void)
 }
 
 /* Returns the specified thread's de facto priority
-   (returns t->priority if it isn't being donated to). */
+   (returns t->priority if it isn't being donated to).
+   De facto priority is found by taking the highest priority 
+   thread waiting for a lock in the list. */
 int
 thread_get_defacto_priority (struct thread *t)
 {
@@ -544,7 +562,6 @@ thread_set_nice (int new_nice)
   cur->nice = new_nice;
   recalc_thread_priority(cur, NULL);
   /*If the running thread no longer has the highest priority, yields.*/
-  /*ensure ready list to be sorted by priority*/
   if (highest_ready_priority_thread()->priority >= cur->priority) {
     thread_yield();
   }
@@ -686,7 +703,12 @@ alloc_frame (struct thread *t, size_t size)
    return a thread from the run queue, unless the run queue is
    empty.  (If the running thread can continue running, then it
    will be in the run queue.)  If the run queue is empty, return
-   idle_thread. */
+   idle_thread. 
+   For priority donation, chooses the first thread in ready_list 
+   with highest de facto priority.
+   For mlfqs, chooses the first element of highest priority queue
+   in bsd_ready_threads.
+   */
 static struct thread *
 next_thread_to_run (void) 
 {

@@ -97,11 +97,11 @@ struct thread
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Tick which thread should wake on. */
-	struct list locks;                  /* Locks that are held by the thread. */
+	 struct list locks;                  /* Locks that are held by the thread. */
 
     /* Shared between thread.c and synch.c. */
-    struct list_elem elem;              /* List element. */
-
+    struct list_elem elem;              /* List element - 
+                                           used for bsd_ready_list in thread.c */
     /* Additional properties for Advanced Scheduler. */
     int nice;
 
