@@ -130,6 +130,12 @@ open (const char *file)
 
 static int 
 write(int fd, const void *buffer, unsigned size) {
+  // Validate the buffer pointer.
+  if (buffer == NULL || !is_user_vaddr(buffer)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
   if (fd == STDOUT_FILENO) {
     // Writing to console (STDOUT)
     putbuf(buffer, size);
