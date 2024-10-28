@@ -15,6 +15,8 @@ static struct lock fs_global_lock;
 typedef tid_t pid_t;
 
 static void syscall_handler (struct intr_frame *);
+typedef void (*syscall_func)(struct intr_frame *f, uint32_t *stack_pointer);
+
 
 /* The halt() function that calls shutdown_power_off(). */
 static void
