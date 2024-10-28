@@ -254,12 +254,20 @@ static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
   if (!is_user_vaddr(f->esp) || f->esp < PHYS_BASE - 64 * 1024 * 1024) {
-        exit(-1);
+        exit(EXIT_ERROR);
+        NOT_REACHED ();
     }
   uint32_t *stack_pointer = f->esp;
 
   // Extract system call number from stack
   int syscall_num = *(int *)(stack_pointer);
+ 
+ /* Checks if system call number is valid or not*/
+  if (syscall_num < 0 || syscall_num > 12 || syscall_num == NULL) {
+    f->eax = -1;
+    exit(EXIT_ERROR);
+    NOT_REACHED ();
+  }
 
   /* Checks if syscall_num is a user virtual address. */ 
   if (!is_user_vaddr(stack_pointer)) { 
