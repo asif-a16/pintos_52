@@ -162,7 +162,7 @@ process_wait (tid_t child_tid)
   hash_delete (&cur->children_pcrs, &child_pcr->elem);
 
   int child_status = child_pcr->child_status;
-  free(child_pcr);
+  //free(child_pcr);
 
   return child_status;
 }
@@ -218,7 +218,7 @@ process_exit (void)
   if (cur->parent_pcr->parent_is_dead)
     {
       lock_release (&cur->parent_pcr->lock);
-      free (cur->parent_pcr);
+      //free (cur->parent_pcr);
     }
   else
     {

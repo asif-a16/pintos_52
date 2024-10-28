@@ -9,6 +9,7 @@
 #include "threads/synch.h"
 #include "threads/vaddr.h"
 #include "devices/shutdown.h"
+#include "devices/input.h"
 
 static struct lock fs_global_lock;
 typedef tid_t pid_t;
@@ -27,7 +28,7 @@ void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
   struct file_descriptor_entry *f_entry =
     hash_entry(e, struct file_descriptor_entry, hash_elem);
   file_close(f_entry->file);
-  free(f_entry);
+  //free(f_entry);
 }
 
 /* Terminates the current user program, sending its exit status to the kernel.
@@ -206,7 +207,7 @@ seek (int fd, unsigned position)
 {
   struct file *f = process_get_file(fd);
   if (f == NULL) {
-    return EXIT_ERROR;
+   //return EXIT_ERROR;
   }
 
   lock_acquire(&fs_global_lock);
@@ -234,7 +235,7 @@ close (int fd)
 {
   struct file *f = process_get_file(fd);
   if (f == NULL) {
-    return EXIT_ERROR;
+    //return EXIT_ERROR;
   }
 
   struct thread *cur = thread_current();
@@ -252,6 +253,9 @@ syscall_init (void)
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
 {
+  if (!is_user_vaddr(f->esp) || f->esp < PHYS_BASE - 64 * 1024 * 1024) {
+        exit(-1);
+    }
   uint32_t *stack_pointer = f->esp;
 
   // Extract system call number from stack
