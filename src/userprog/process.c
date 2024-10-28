@@ -84,13 +84,17 @@ start_process (void *file_name_)
   char *esp_copy = if_.esp;           // Creates a copy of the pointer
 
   struct thread *cur = thread_current ();
-  lock_acquire (&cur->parent_pcr->lock);
-  cur->parent_pcr->child_is_loaded = success;
-  lock_release (&cur->parent_pcr->lock);
-  sema_up (&cur->parent_pcr->sema);
+  if (cur->parent_pcr != NULL)
+    {
+      lock_acquire (&cur->parent_pcr->lock);
+      cur->parent_pcr->child_is_loaded = success;
+      lock_release (&cur->parent_pcr->lock);
+      sema_up (&cur->parent_pcr->sema);
+    }
 
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
+
   while (arg)
     {
       int arg_size = strlen(arg) + 1;
