@@ -37,6 +37,7 @@ indicate errors. */
 static void
 exit(int status) 
 {
+  printf ("%s: exit(%d)\n", thread_name (), status);
   struct thread *cur = thread_current ();
 
   struct parent_child_relation *parent = cur->parent_pcr;
