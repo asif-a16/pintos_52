@@ -17,6 +17,19 @@ typedef tid_t pid_t;
 static void syscall_handler (struct intr_frame *);
 typedef void (*syscall_func)(struct intr_frame *f, uint32_t *stack_pointer);
 
+static void halt_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void exit_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void exec_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void wait_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void create_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void remove_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void open_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void filesize_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void read_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void write_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void seek_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void tell_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static void close_handler (struct intr_frame *f, uint32_t *stack_pointer);
 
 /* The halt() function that calls shutdown_power_off(). */
 static void
