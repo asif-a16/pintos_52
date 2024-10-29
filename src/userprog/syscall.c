@@ -275,30 +275,19 @@ open (const char *file)
   NOT_REACHED();
 }
 
-static int 
-write(int fd, const void *buffer, unsigned size) {
-  // Validate the buffer pointer.
-  if (buffer == NULL || !is_user_vaddr(buffer)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-  
-  if (fd == STDOUT_FILENO) {
-    // Writing to console (STDOUT)
-    putbuf(buffer, size);
-    return size;
+static void
+filesize_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Validate the first argument (file descriptor)
+  if (!is_user_vaddr(stack_pointer + 1)) {
+      exit(EXIT_ERROR);
+      NOT_REACHED();
   }
 
-  struct file *file = process_get_file(fd);
-  if (file == NULL) {
-    return EXIT_ERROR;
-  }
+  // Retrieve the file descriptor from the stack
+  int fd = *(int *)(stack_pointer + 1);
 
-  lock_acquire(&fs_global_lock);
-  int bytes_written = file_write(file, buffer, size);
-  lock_release(&fs_global_lock);
-  
-  return bytes_written;
+  f->eax = filesize (fd);
 }
 
 static int 
@@ -345,6 +334,32 @@ read (int fd, void *buffer, unsigned size) {
   lock_release(&fs_global_lock);
 
   return bytes_read;
+}
+
+static int 
+write(int fd, const void *buffer, unsigned size) {
+  // Validate the buffer pointer.
+  if (buffer == NULL || !is_user_vaddr(buffer)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  
+  if (fd == STDOUT_FILENO) {
+    // Writing to console (STDOUT)
+    putbuf(buffer, size);
+    return size;
+  }
+
+  struct file *file = process_get_file(fd);
+  if (file == NULL) {
+    return EXIT_ERROR;
+  }
+
+  lock_acquire(&fs_global_lock);
+  int bytes_written = file_write(file, buffer, size);
+  lock_release(&fs_global_lock);
+  
+  return bytes_written;
 }
 
 static void
