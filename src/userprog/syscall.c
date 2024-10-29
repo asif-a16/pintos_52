@@ -18,6 +18,8 @@
 #define STDOUT_FILENO 1   // Standard output (stdout)
 #define STDERR_FILENO 2   // Standard error (stderr)
 #define CODE_ERROR -1
+#define SYSCALL_ARG_SIZE sizeof(uint32_t)
+#define NUM_SYSCALL_ARGS 1  // Number of arguments expected for the syscall number
 
 static struct lock fs_global_lock;
 typedef tid_t pid_t;
@@ -68,6 +70,33 @@ static syscall_func syscall_table[] = {
   close_handler
 };
 
+/* Verifies that a buffer of given size, starting at `uaddr`, lies within
+   user space and is mapped in the page directory of the current thread. 
+   Returns true if the entire buffer is valid, false otherwise. */
+static bool 
+is_valid_user_buffer(void *uaddr, int num_elements, int element_size) {
+  if (uaddr == NULL || num_elements < 0 || element_size < 0) {
+    return false;
+  }
+
+  /* Calculate the total buffer size and set up for byte-wise checking. */
+  int total_size = num_elements * element_size;
+  char *addr = (char *) uaddr;
+  struct thread *t = thread_current();
+
+  /* Check that each page within the buffer is valid. */
+  for (int offset = 0; offset < total_size; offset += PGSIZE) {
+    if (!is_user_vaddr(addr + offset) || 
+        pagedir_get_page(t->pagedir, addr + offset) == NULL) {
+      return false;
+    }
+  }
+
+  /* Verify the last byte in the buffer to complete boundary check. */
+  return is_user_vaddr(addr + total_size - 1) && 
+         pagedir_get_page(t->pagedir, addr + total_size - 1) != NULL;
+}
+
 void
 syscall_init (void) 
 {
@@ -76,19 +105,19 @@ syscall_init (void)
 }
 
 static void syscall_handler(struct intr_frame *f UNUSED) {
-  if (!is_user_vaddr(f->esp) || f->esp < USER_STACK_LIMIT) {
+  uint32_t *stack_pointer = f->esp;
+
+  if (!is_valid_user_buffer(stack_pointer, NUM_SYSCALL_ARGS, SYSCALL_ARG_SIZE)) 
+  {
     exit(CODE_ERROR);
     NOT_REACHED();
   }
-
-  uint32_t *stack_pointer = f->esp;
 
   // Extract syscall number from stack
   int syscall_num = *(int *)(stack_pointer);
 
   // Check if syscall number is valid
-  if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM || !is_user_vaddr(stack_pointer)) {
-    f->eax = INVALID_SYSCALL_CODE;
+  if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM) {
     exit(CODE_ERROR);
     NOT_REACHED();
   }
