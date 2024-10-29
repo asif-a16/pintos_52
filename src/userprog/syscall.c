@@ -305,6 +305,31 @@ filesize (int fd)
   return file_len;
 }
 
+static void
+read_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Validate the first three arguments (fd, buffer, and size)
+  if (!is_user_vaddr(stack_pointer + 1) ||
+      !is_user_vaddr(stack_pointer + 2) ||
+      !is_user_vaddr(stack_pointer + 3)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the arguments from the stack
+  int fd = *(int *)(stack_pointer + 1);
+  void *buffer = *(void **)(stack_pointer + 2);
+  unsigned size = *(unsigned *)(stack_pointer + 3);
+
+  // Validate the buffer
+  if (!is_user_vaddr(buffer) || !is_user_vaddr(buffer + size)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  f->eax = read (fd, buffer, size);
+}
+
 static int
 read (int fd, void *buffer, unsigned size) {
   // Validate the buffer pointer
