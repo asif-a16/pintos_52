@@ -138,6 +138,20 @@ exec(const char *cmd_line)
   return tid;
 }
 
+static void
+wait_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  if (!is_user_vaddr(stack_pointer + 1)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the child_tid argument from the stack.
+  tid_t child_tid = *(tid_t *)(stack_pointer + 1);
+
+  f->eax = wait(child_tid);
+}
+
 static int
 wait(pid_t pid) 
 {
