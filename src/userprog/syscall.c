@@ -47,6 +47,12 @@ static syscall_func syscall_table[13] = {
   close_handler
 };
 
+static void
+halt_handler (struct intr_frame *f UNUSED, uint32_t *stack_pointer UNUSED)
+{
+  halt();
+}
+
 /* The halt() function that calls shutdown_power_off(). */
 static void
 halt(void) 
