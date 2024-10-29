@@ -128,7 +128,7 @@ struct thread
     /* Additional properties for User Programs. */
     int exit_status;
 
-    struct hash open_files;   /* Hashmap for file descriptors */
+    struct hash fd_hashmap;   /* Hashmap for file descriptors */
     int fd_id;                /* Unique id for each file open */
 
   #ifdef USERPROG

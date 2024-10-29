@@ -84,14 +84,11 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
-/* Hash function for file descriptors */
-unsigned 
-fd_hash(const struct hash_elem *e, void *aux UNUSED) 
+unsigned
+fd_hash (const struct hash_elem *e, void *aux UNUSED)
 {
-  struct file_descriptor_entry *f =
-    hash_entry(e, struct file_descriptor_entry, hash_elem);
-    
-  return hash_int(f->fd);
+  struct file *f = hash_entry (e, struct file, fd_hash_elem);
+  return hash_int (f->fd);
 }
 
 /* Comparator function for file descriptors */
@@ -100,13 +97,10 @@ fd_hash_cmp(const struct hash_elem *a,
                   const struct hash_elem *b,
                   void *aux UNUSED) 
 {
-  struct file_descriptor_entry *f_a =
-    hash_entry(a, struct file_descriptor_entry, hash_elem);
-
-  struct file_descriptor_entry *f_b =
-    hash_entry(b, struct file_descriptor_entry, hash_elem);
+  struct file *fst = hash_entry (a, struct file, fd_hash_elem);
+  struct file *snd = hash_entry (b, struct file, fd_hash_elem);
     
-  return f_a->fd < f_b->fd;
+  return fst->fd < snd->fd;
 }
 
 /* Initialises a new parent-child relation and
@@ -226,13 +220,11 @@ thread_start (void)
   #ifdef USERPROG
     if (!hash_init (&thread_current ()->children_pcrs,
                     pcr_hash, pcr_hash_cmp, NULL))
-    PANIC ("Unable to initialise children hashmap for the OS");
-  #endif
+      PANIC ("Unable to initialise children hashmap for the OS");
 
-  #ifdef USERPROG
     // Initialize the open_files hashmap for each thread
-    if (!hash_init(&thread_current ()->open_files, fd_hash, fd_hash_cmp, NULL))
-    PANIC ("Unable to initialise open files hashmap for the OS");
+    if (!hash_init(&thread_current ()->fd_hashmap, fd_hash, fd_hash_cmp, NULL))
+      PANIC ("Unable to initialise open files hashmap for the OS");
   #endif
   
   /* Create the idle thread. */

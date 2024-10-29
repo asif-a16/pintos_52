@@ -112,11 +112,9 @@ halt(void)
 }
 
 /* Freeing function for each file descriptor entry */
-void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
-  struct file_descriptor_entry *f_entry =
-    hash_entry(e, struct file_descriptor_entry, hash_elem);
-  file_close(f_entry->file);
-  //free(f_entry);
+static void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
+  struct file *f = hash_entry(e, struct file, fd_hash_elem);
+  file_close(f);
 }
 
 static void
@@ -152,7 +150,7 @@ exit(int status)
     cur->status = status;
   }
 
-  hash_destroy (&cur->open_files, free_fd_entry);
+  hash_destroy (&cur->fd_hashmap, free_fd_entry);
   thread_exit ();
 }
 
@@ -231,7 +229,7 @@ create_handler(struct intr_frame *f, uint32_t *stack_pointer)
     NOT_REACHED();
   }
 
-  f->eax = filesys_create(file, initial_size);
+  f->eax = create(file, initial_size);
 }
 
 static bool 
@@ -266,7 +264,7 @@ remove_handler(struct intr_frame *f, uint32_t *stack_pointer)
     NOT_REACHED();
   }
 
-  f->eax = filesys_remove(file);
+  f->eax = remove(file);
 }
 
 static bool
@@ -322,7 +320,7 @@ open (const char *file)
   struct thread *cur = thread_current();
   f->fd = cur->fd_id++;
   
-  if (hash_insert(&cur->open_files, &f->hash_elem) == NULL) { return f->fd; }
+  if (hash_insert(&cur->fd_hashmap, &f->fd_hash_elem) == NULL) { return f->fd; }
   NOT_REACHED();
 }
 
@@ -549,6 +547,6 @@ close (int fd)
   }
 
   struct thread *cur = thread_current();
-  hash_delete(&cur->open_files, &f->hash_elem);
+  hash_delete(&cur->fd_hashmap, &f->fd_hash_elem);
   file_close(f);
 }
