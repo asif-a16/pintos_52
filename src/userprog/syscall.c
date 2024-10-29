@@ -87,7 +87,7 @@ static void syscall_handler(struct intr_frame *f UNUSED) {
   int syscall_num = *(int *)(stack_pointer);
 
   // Check if syscall number is valid
-  if (syscall_num < 0 || syscall_num >= MAX_SYSCALL_NUM || !is_user_vaddr(stack_pointer)) {
+  if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM || !is_user_vaddr(stack_pointer)) {
     f->eax = INVALID_SYSCALL_CODE;
     exit(CODE_ERROR);
     NOT_REACHED();
