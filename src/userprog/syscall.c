@@ -40,7 +40,6 @@ static void tell_handler (struct intr_frame *f, uint32_t *stack_pointer);
 static void close_handler (struct intr_frame *f, uint32_t *stack_pointer);
 
 static void halt(void);
-static void exit(int status);
 static pid_t exec(const char *cmd_line);
 static int wait(pid_t pid);
 static bool create (const char *file, unsigned initial_size);
@@ -136,7 +135,7 @@ exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 If the process’s parent waits for it (see below), this is the status that will
 be returned. Conventionally, a status of 0 indicates success and nonzero values
 indicate errors. */
-static void
+void
 exit(int status) 
 {
   printf ("%s: exit(%d)\n", thread_name (), status);
