@@ -48,7 +48,7 @@ static syscall_func syscall_table[13] = {
 };
 
 static void
-halt_handler (struct intr_frame *f UNUSED, uint32_t *stack_pointer UNUSED)
+halt_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer UNUSED)
 {
   halt();
 }
@@ -69,7 +69,7 @@ void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
 }
 
 static void
-exit_handler (struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
   if (!is_user_vaddr(stack_pointer + 1)) { 
     exit(EXIT_ERROR);
@@ -103,6 +103,20 @@ exit(int status)
 
   hash_destroy (&cur->open_files, free_fd_entry);
   thread_exit ();
+}
+
+static void
+exec_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Retrieve the command line argument from the stack.
+  const char *cmd_line = *(const char **)(stack_pointer + 1);
+
+  f->eax = exec(cmd_line);
 }
 
 static pid_t
