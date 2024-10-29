@@ -442,6 +442,21 @@ seek (int fd, unsigned position)
   lock_release(&fs_global_lock);
 }
 
+static void
+tell_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Validate the first argument (fd)
+  if (!is_user_vaddr(stack_pointer + 1)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the file descriptor from the stack
+  int fd = *(int *)(stack_pointer + 1);
+
+  f->eax = tell(fd);
+}
+
 static unsigned
 tell (int fd)
 {
