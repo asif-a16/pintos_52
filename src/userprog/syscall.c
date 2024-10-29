@@ -198,6 +198,26 @@ create (const char *file, unsigned initial_size)
   return if_success;
 }
 
+static void
+remove_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Validate the first argument (pointer to the filename)
+  if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Retrieve the file name from the stack
+  const char *file = *(const char **)(stack_pointer + 1);
+
+  if (file == NULL || !file[0]) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  f->eax = filesys_remove(file);
+}
+
 static bool
 remove (const char *file ) 
 {
