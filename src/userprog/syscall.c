@@ -11,7 +11,6 @@
 #include "devices/shutdown.h"
 #include "devices/input.h"
 
-#define INVALID_SYSCALL_CODE -1
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
 #define STDOUT_FILENO 1   // Standard output (stdout)
@@ -68,6 +67,43 @@ static syscall_func syscall_table[] = {
   tell_handler,
   close_handler
 };
+
+/* Checks if a char * pointer, intended to be a string, is valid within user space.
+   Ensures validity for each byte up to `max` characters or until a null terminator is found.
+   Returns false if any address is invalid or if the null terminator does not appear
+   within `max` characters. */
+static bool
+is_valid_user_string(const char *uaddr, int max) 
+{
+  struct thread *t = thread_current();
+  int i = 0;
+
+  while (i < max) {
+    /* Return false if the current address is invalid */
+    if (uaddr == NULL || !is_user_vaddr(uaddr) || 
+        pagedir_get_page(t->pagedir, uaddr) == NULL) {
+      return false;
+    }
+
+    /* Return true immediately if we encounter the null terminator */
+    if (*uaddr == '\0') {
+      return true;
+    }
+
+    /* Move to the next character and increment the counter */
+    uaddr++;
+    i++;
+
+    /* Validate the address at each page boundary */
+    if (i % PGSIZE == 0 && (!is_user_vaddr(uaddr) || 
+        pagedir_get_page(t->pagedir, uaddr) == NULL)) {
+      return false;
+    }
+  }
+
+  /* If we exceed the max length without finding a null terminator */
+  return false;
+}
 
 /* Verifies that a buffer of given size, starting at `uaddr`, lies within
    user space and is mapped in the page directory of the current thread. 
