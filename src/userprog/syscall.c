@@ -233,6 +233,26 @@ remove (const char *file )
   return if_success;
 }
 
+static void
+open_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Validate the first argument (pointer to the filename)
+  if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Retrieve the file name from the stack
+  const char *file = *(const char **)(stack_pointer + 1);
+
+  if (file == NULL || !file[0]) {
+    f->eax = EXIT_ERROR;
+    return;
+  }
+
+  f->eax = open(file);
+}
+
 static int
 open (const char *file) 
 {
