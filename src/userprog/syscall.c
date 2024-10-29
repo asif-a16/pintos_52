@@ -11,7 +11,7 @@
 #include "devices/shutdown.h"
 #include "devices/input.h"
 
-#define USER_STACK_LIMIT (PHYS_BASE - 64 * 1024 * 1024) // 64 MB below PHYS_BASE
+#define USER_STACK_LIMIT (PHYS_BASE - 4 * 1024 * 1024) // 4 MB below PHYS_BASE
 #define INVALID_SYSCALL_CODE -1
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
