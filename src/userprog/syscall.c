@@ -413,6 +413,23 @@ write(int fd, const void *buffer, unsigned size) {
 }
 
 static void
+seek_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+{
+  // Validate the first two arguments (fd and position)
+  if (!is_user_vaddr(stack_pointer + 1) ||
+      !is_user_vaddr(stack_pointer + 2)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the arguments from the stack
+  int fd = *(int *)(stack_pointer + 1);
+  unsigned position = *(unsigned *)(stack_pointer + 2);
+
+  seek(fd, position);
+}
+
+static void
 seek (int fd, unsigned position)
 {
   struct file *f = process_get_file(fd);
