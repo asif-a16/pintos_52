@@ -55,6 +55,9 @@ static void seek (int fd, unsigned position);
 static unsigned tell (int fd);
 static void close (int fd);
 
+static bool is_valid_user_string(const char *uaddr, int max);
+static bool is_valid_user_buffer(void *uaddr, int num_elements, int element_size);
+
 static syscall_func syscall_table[] = {
   halt_handler,
   exit_handler,
@@ -70,70 +73,6 @@ static syscall_func syscall_table[] = {
   tell_handler,
   close_handler
 };
-
-/* Checks if a char * pointer, intended to be a string, is valid within user space.
-   Ensures validity for each byte up to `max` characters or until a null terminator is found.
-   Returns false if any address is invalid or if the null terminator does not appear
-   within `max` characters. */
-static bool
-is_valid_user_string(const char *uaddr, int max) 
-{
-  struct thread *t = thread_current();
-  int i = 0;
-
-  while (i < max) {
-    /* Return false if the current address is invalid */
-    if (uaddr == NULL || !is_user_vaddr(uaddr) || 
-        pagedir_get_page(t->pagedir, uaddr) == NULL) {
-      return false;
-    }
-
-    /* Return true immediately if we encounter the null terminator */
-    if (*uaddr == '\0') {
-      return true;
-    }
-
-    /* Move to the next character and increment the counter */
-    uaddr++;
-    i++;
-
-    /* Validate the address at each page boundary */
-    if (i % PGSIZE == 0 && (!is_user_vaddr(uaddr) || 
-        pagedir_get_page(t->pagedir, uaddr) == NULL)) {
-      return false;
-    }
-  }
-
-  /* If we exceed the max length without finding a null terminator */
-  return false;
-}
-
-/* Verifies that a buffer of given size, starting at `uaddr`, lies within
-   user space and is mapped in the page directory of the current thread. 
-   Returns true if the entire buffer is valid, false otherwise. */
-static bool 
-is_valid_user_buffer(void *uaddr, int num_elements, int element_size) {
-  if (uaddr == NULL || num_elements < 0 || element_size < 0) {
-    return false;
-  }
-
-  /* Calculate the total buffer size and set up for byte-wise checking. */
-  int total_size = num_elements * element_size;
-  char *addr = (char *) uaddr;
-  struct thread *t = thread_current();
-
-  /* Check that each page within the buffer is valid. */
-  for (int offset = 0; offset < total_size; offset += PGSIZE) {
-    if (!is_user_vaddr(addr + offset) || 
-        pagedir_get_page(t->pagedir, addr + offset) == NULL) {
-      return false;
-    }
-  }
-
-  /* Verify the last byte in the buffer to complete boundary check. */
-  return is_user_vaddr(addr + total_size - 1) && 
-         pagedir_get_page(t->pagedir, addr + total_size - 1) != NULL;
-}
 
 void
 syscall_init (void) 
@@ -586,4 +525,68 @@ close (int fd)
   struct thread *cur = thread_current();
   hash_delete(&cur->fd_hashmap, &f->fd_hash_elem);
   file_close(f);
+}
+
+/* Checks if a char * pointer, intended to be a string, is valid within user space.
+   Ensures validity for each byte up to `max` characters or until a null terminator is found.
+   Returns false if any address is invalid or if the null terminator does not appear
+   within `max` characters. */
+static bool
+is_valid_user_string(const char *uaddr, int max) 
+{
+  struct thread *t = thread_current();
+  int i = 0;
+
+  while (i < max) {
+    /* Return false if the current address is invalid */
+    if (uaddr == NULL || !is_user_vaddr(uaddr) || 
+        pagedir_get_page(t->pagedir, uaddr) == NULL) {
+      return false;
+    }
+
+    /* Return true immediately if we encounter the null terminator */
+    if (*uaddr == '\0') {
+      return true;
+    }
+
+    /* Move to the next character and increment the counter */
+    uaddr++;
+    i++;
+
+    /* Validate the address at each page boundary */
+    if (i % PGSIZE == 0 && (!is_user_vaddr(uaddr) || 
+        pagedir_get_page(t->pagedir, uaddr) == NULL)) {
+      return false;
+    }
+  }
+
+  /* If we exceed the max length without finding a null terminator */
+  return false;
+}
+
+/* Verifies that a buffer of given size, starting at `uaddr`, lies within
+   user space and is mapped in the page directory of the current thread. 
+   Returns true if the entire buffer is valid, false otherwise. */
+static bool 
+is_valid_user_buffer(void *uaddr, int num_elements, int element_size) {
+  if (uaddr == NULL || num_elements < 0 || element_size < 0) {
+    return false;
+  }
+
+  /* Calculate the total buffer size and set up for byte-wise checking. */
+  int total_size = num_elements * element_size;
+  char *addr = (char *) uaddr;
+  struct thread *t = thread_current();
+
+  /* Check that each page within the buffer is valid. */
+  for (int offset = 0; offset < total_size; offset += PGSIZE) {
+    if (!is_user_vaddr(addr + offset) || 
+        pagedir_get_page(t->pagedir, addr + offset) == NULL) {
+      return false;
+    }
+  }
+
+  /* Verify the last byte in the buffer to complete boundary check. */
+  return is_user_vaddr(addr + total_size - 1) && 
+         pagedir_get_page(t->pagedir, addr + total_size - 1) != NULL;
 }
