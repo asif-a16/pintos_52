@@ -31,6 +31,22 @@ static void seek_handler (struct intr_frame *f, uint32_t *stack_pointer);
 static void tell_handler (struct intr_frame *f, uint32_t *stack_pointer);
 static void close_handler (struct intr_frame *f, uint32_t *stack_pointer);
 
+static syscall_func syscall_table[13] = {
+  halt_handler,
+  exit_handler,
+  exec_handler,
+  wait_handler,
+  create_handler,
+  remove_handler,
+  open_handler,
+  filesize_handler,
+  read_handler,
+  write_handler,
+  seek_handler,
+  tell_handler,
+  close_handler
+};
+
 /* The halt() function that calls shutdown_power_off(). */
 static void
 halt(void) 
