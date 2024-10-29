@@ -68,6 +68,21 @@ void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
   //free(f_entry);
 }
 
+static void
+exit_handler (struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+{
+  if (!is_user_vaddr(stack_pointer + 1)) { 
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the exit status from the user stack.
+  int status = *(int *)(stack_pointer + 1);
+
+  exit(status);
+  NOT_REACHED();
+}
+
 /* Terminates the current user program, sending its exit status to the kernel.
 If the process’s parent waits for it (see below), this is the status that will
 be returned. Conventionally, a status of 0 indicates success and nonzero values
