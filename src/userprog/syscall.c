@@ -158,6 +158,31 @@ wait(pid_t pid)
   return process_wait(pid);
 }
 
+static void
+create_handler(struct intr_frame *f, uint32_t *stack_pointer)
+{
+  // Check if the first argument (pointer to filename) and second argument (file size) are valid
+  if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1)) || 
+    !is_user_vaddr(stack_pointer + 2)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Retrieve the file name from the stack
+  const char *file = *(const char **)(stack_pointer + 1);
+
+  // Retrieve the file size from the stack
+  unsigned initial_size = *(unsigned *)(stack_pointer + 2);
+
+  // Validate the file name
+  if (file == NULL || !file[0]) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  f->eax = filesys_create(file, initial_size);
+}
+
 static bool 
 create (const char *file, unsigned initial_size) 
 {
