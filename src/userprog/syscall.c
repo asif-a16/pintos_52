@@ -31,7 +31,21 @@ static void seek_handler (struct intr_frame *f, uint32_t *stack_pointer);
 static void tell_handler (struct intr_frame *f, uint32_t *stack_pointer);
 static void close_handler (struct intr_frame *f, uint32_t *stack_pointer);
 
-static syscall_func syscall_table[13] = {
+static void halt(void);
+static void exit(int status);
+static pid_t exec(const char *cmd_line);
+static int wait(pid_t pid);
+static bool create (const char *file, unsigned initial_size);
+static bool remove (const char *file);
+static int open (const char *file);
+static int filesize (int fd);
+static int read (int fd, void *buffer, unsigned size);
+static int write(int fd, const void *buffer, unsigned size);
+static void seek (int fd, unsigned position);
+static unsigned tell (int fd);
+static void close (int fd);
+
+static syscall_func syscall_table[NO_SYSCALLS] = {
   halt_handler,
   exit_handler,
   exec_handler,
@@ -46,6 +60,33 @@ static syscall_func syscall_table[13] = {
   tell_handler,
   close_handler
 };
+
+void
+syscall_init (void) 
+{
+  lock_init(&fs_global_lock);
+  intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
+}
+
+static void syscall_handler(struct intr_frame *f UNUSED) {
+  if (!is_user_vaddr(f->esp) || f->esp < PHYS_BASE - 64 * 1024 * 1024) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+  uint32_t *stack_pointer = f->esp;
+
+  // Extract syscall number from stack
+  int syscall_num = *(int *)(stack_pointer);
+
+  // Check if syscall number is valid
+  if (syscall_num < 0 || syscall_num >= (int)(sizeof(syscall_table) / sizeof(syscall_func)) || !is_user_vaddr(stack_pointer)) {
+    f->eax = PGSIZE;
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  syscall_table[syscall_num](f, stack_pointer);
+}
 
 static void
 halt_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer UNUSED)
@@ -184,7 +225,7 @@ create_handler(struct intr_frame *f, uint32_t *stack_pointer)
 }
 
 static bool 
-create (const char *file, unsigned initial_size) 
+create (const char *file, unsigned initial_size)
 {
   if (!is_user_vaddr(file))
   {
@@ -331,7 +372,8 @@ read_handler(struct intr_frame *f, uint32_t *stack_pointer)
 }
 
 static int
-read (int fd, void *buffer, unsigned size) {
+read (int fd, void *buffer, unsigned size) 
+{
   // Validate the buffer pointer
   if (buffer == NULL || !is_user_vaddr(buffer) ||
     !is_user_vaddr(buffer + size)) {
@@ -387,7 +429,8 @@ write_handler(struct intr_frame *f, uint32_t *stack_pointer)
 }
 
 static int 
-write(int fd, const void *buffer, unsigned size) {
+write(int fd, const void *buffer, unsigned size) 
+{
   // Validate the buffer pointer.
   if (buffer == NULL || !is_user_vaddr(buffer)) {
     exit(EXIT_ERROR);
@@ -498,256 +541,4 @@ close (int fd)
   struct thread *cur = thread_current();
   hash_delete(&cur->open_files, &f->hash_elem);
   file_close(f);
-}
-
-void
-syscall_init (void) 
-{
-  lock_init(&fs_global_lock);
-  intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
-}
-
-static void
-syscall_handler (struct intr_frame *f UNUSED) 
-{
-  if (!is_user_vaddr(f->esp) || f->esp < PHYS_BASE - 64 * 1024 * 1024) {
-        exit(EXIT_ERROR);
-        NOT_REACHED ();
-    }
-  uint32_t *stack_pointer = f->esp;
-
-  // Extract system call number from stack
-  int syscall_num = *(int *)(stack_pointer);
- 
- /* Checks if system call number is valid or not*/
-  if (syscall_num < 0 || syscall_num > 12 || syscall_num == NULL) {
-    f->eax = -1;
-    exit(EXIT_ERROR);
-    NOT_REACHED ();
-  }
-
-  /* Checks if syscall_num is a user virtual address. */ 
-  if (!is_user_vaddr(stack_pointer)) { 
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  switch (syscall_num)
-  {
-  case  SYS_HALT:
-    halt();
-    break;
-
-  case SYS_EXIT: {
-    if (!is_user_vaddr(stack_pointer + 1)) { 
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Extract the exit status from the user stack.
-    int status = *(int *)(stack_pointer + 1);
-
-    exit(status);
-    NOT_REACHED();
-    break;
-  }
-
-  case SYS_EXEC: {
-    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Retrieve the command line argument from the stack.
-    const char *cmd_line = *(const char **)(stack_pointer + 1);
-
-    f->eax = exec(cmd_line);
-    break;
-  }
-
-  case SYS_WAIT: {
-    if (!is_user_vaddr(stack_pointer + 1)) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Extract the child_tid argument from the stack.
-    tid_t child_tid = *(tid_t *)(stack_pointer + 1);
-
-    f->eax = wait(child_tid);
-    break;
-  }
-
-  case SYS_CREATE: {
-    // Check if the first argument (pointer to filename) and second argument (file size) are valid
-    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1)) || 
-        !is_user_vaddr(stack_pointer + 2)) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Retrieve the file name from the stack
-    const char *file = *(const char **)(stack_pointer + 1);
-
-    // Retrieve the file size from the stack
-    unsigned initial_size = *(unsigned *)(stack_pointer + 2);
-
-    // Validate the file name
-    if (file == NULL || !file[0]) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    f->eax = filesys_create(file, initial_size);
-    break;
-  }
-
-  case SYS_REMOVE: {
-    // Validate the first argument (pointer to the filename)
-    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Retrieve the file name from the stack
-    const char *file = *(const char **)(stack_pointer + 1);
-
-    if (file == NULL || !file[0]) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    f->eax = filesys_remove(file);
-    break;
-  }
-
-  case SYS_OPEN: {
-    // Validate the first argument (pointer to the filename)
-    if (!is_user_vaddr(stack_pointer + 1) || !is_user_vaddr(*(char **)(stack_pointer + 1))) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Retrieve the file name from the stack
-    const char *file = *(const char **)(stack_pointer + 1);
-
-    if (file == NULL || !file[0]) {
-        f->eax = EXIT_ERROR;
-        break;
-    }
-
-    f->eax = open(file);
-    break;
-  }
-
-  case SYS_FILESIZE: {
-    // Validate the first argument (file descriptor)
-    if (!is_user_vaddr(stack_pointer + 1)) {
-        exit(EXIT_ERROR);
-        NOT_REACHED();
-    }
-
-    // Retrieve the file descriptor from the stack
-    int fd = *(int *)(stack_pointer + 1);
-
-    f->eax = filesize (fd);
-    break;
-  }
-
-  case SYS_READ: {
-  // Validate the first three arguments (fd, buffer, and size)
-  if (!is_user_vaddr(stack_pointer + 1) ||
-      !is_user_vaddr(stack_pointer + 2) ||
-      !is_user_vaddr(stack_pointer + 3)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  void *buffer = *(void **)(stack_pointer + 2);
-  unsigned size = *(unsigned *)(stack_pointer + 3);
-
-  // Validate the buffer
-  if (!is_user_vaddr(buffer) || !is_user_vaddr(buffer + size)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  f->eax = read (fd, buffer, size);
-  break;
-  }
-
-  case SYS_WRITE: {
-  // Validate the first three arguments (fd, buffer, and size)
-  if (!is_user_vaddr(stack_pointer + 1) ||
-      !is_user_vaddr(stack_pointer + 2) ||
-      !is_user_vaddr(stack_pointer + 3)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  const void *buffer = *(const void **)(stack_pointer + 2);
-  unsigned size = *(unsigned *)(stack_pointer + 3);
-
-  // Validate the buffer
-  if (!is_user_vaddr(buffer) || !is_user_vaddr(buffer + size)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  f->eax = write(fd, buffer, size);
-  break;
-  }
-  
-  case SYS_SEEK: {
-  // Validate the first two arguments (fd and position)
-  if (!is_user_vaddr(stack_pointer + 1) ||
-      !is_user_vaddr(stack_pointer + 2)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  unsigned position = *(unsigned *)(stack_pointer + 2);
-
-  seek(fd, position);
-  break;
-  }
-
-  case SYS_TELL: {
-  // Validate the first argument (fd)
-  if (!is_user_vaddr(stack_pointer + 1)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  // Extract the file descriptor from the stack
-  int fd = *(int *)(stack_pointer + 1);
-
-  f->eax = tell(fd);
-  break;
-  }
-
-  case SYS_CLOSE: {
-  // Validate the first argument (fd)
-  if (!is_user_vaddr(stack_pointer + 1)) {
-    exit(EXIT_ERROR);
-    NOT_REACHED();
-  }
-
-  // Extract the file descriptor from the stack
-  int fd = *(int *)(stack_pointer + 1);
-
-  close(fd);
-  break;
-  }
-
-  default:
-    printf("Unknown syscall number: %d\n", syscall_num);
-    break;
-  }
 }
