@@ -473,6 +473,21 @@ tell (int fd)
 }
 
 static void
+close_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+{
+  // Validate the first argument (fd)
+  if (!is_user_vaddr(stack_pointer + 1)) {
+    exit(EXIT_ERROR);
+    NOT_REACHED();
+  }
+
+  // Extract the file descriptor from the stack
+  int fd = *(int *)(stack_pointer + 1);
+
+  close(fd);
+}
+
+static void
 close (int fd)
 {
   struct file *f = process_get_file(fd);
