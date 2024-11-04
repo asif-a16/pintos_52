@@ -262,11 +262,6 @@ open_handler(struct intr_frame *f, uint32_t *stack_pointer)
   // Retrieve the file name from the stack
   const char *file = *(const char **)(stack_pointer + 1);
 
-  if (file == NULL || !file[0]) {
-    f->eax = CODE_ERROR;
-    return;
-  }
-
   f->eax = open(file);
 }
 
