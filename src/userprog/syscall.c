@@ -530,7 +530,6 @@ close (int fd)
 
 /* Verifies that a user address is non-NULL, within user space, and mapped
    in the current thread's page directory.
-
    Returns true if the address is valid and mapped, false otherwise. */
 static bool
 is_user_address_mapped (const void *uaddr) 
@@ -554,33 +553,16 @@ is_user_address_mapped (const void *uaddr)
 static bool
 is_valid_user_string(const char *uaddr, int max) 
 {
-  struct thread *t = thread_current();
-  int i = 0;
-
-  while (i < max) {
-    /* Return false if the current address is invalid */
-    if (uaddr == NULL || !is_user_vaddr(uaddr) || 
-        pagedir_get_page(t->pagedir, uaddr) == NULL) {
+  for (int i = 0; i < max; i++) {
+    /* Check if the address is valid at each page boundary. */
+    if (i % PGSIZE == 0 && !is_user_address_mapped(uaddr + i)) 
       return false;
-    }
 
-    /* Return true immediately if we encounter the null terminator */
-    if (*uaddr == '\0') {
+    /* Check for the null terminator. */
+    if (*(uaddr + i) == '\0') 
       return true;
-    }
-
-    /* Move to the next character and increment the counter */
-    uaddr++;
-    i++;
-
-    /* Validate the address at each page boundary */
-    if (i % PGSIZE == 0 && (!is_user_vaddr(uaddr) || 
-        pagedir_get_page(t->pagedir, uaddr) == NULL)) {
-      return false;
-    }
   }
 
-  /* If we exceed the max length without finding a null terminator */
   return false;
 }
 
