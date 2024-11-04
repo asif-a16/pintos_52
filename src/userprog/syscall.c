@@ -125,6 +125,7 @@ static void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
 static void
 exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
+
   // Extract the exit status from the user stack.
   int status = *(int *)(stack_pointer + 1);
 
@@ -527,6 +528,25 @@ close (int fd)
   file_close(f);
 }
 
+/* Verifies that a user address is non-NULL, within user space, and mapped
+   in the current thread's page directory.
+
+   Returns true if the address is valid and mapped, false otherwise. */
+static bool
+is_user_address_mapped (const void *uaddr) 
+{
+  if (uaddr == NULL) 
+    return false;
+
+  if (!is_user_vaddr (uaddr)) 
+    return false;
+
+  struct thread *t = thread_current ();
+
+  /* Check if the address is mapped in the page directory. */
+  return pagedir_get_page (t->pagedir, uaddr) != NULL;
+}
+
 /* Checks if a char * pointer, intended to be a string, is valid within user space.
    Ensures validity for each byte up to `max` characters or until a null terminator is found.
    Returns false if any address is invalid or if the null terminator does not appear
@@ -568,25 +588,17 @@ is_valid_user_string(const char *uaddr, int max)
    user space and is mapped in the page directory of the current thread. 
    Returns true if the entire buffer is valid, false otherwise. */
 static bool 
-is_valid_user_buffer(void *uaddr, int num_elements, int element_size) {
-  if (uaddr == NULL || num_elements < 0 || element_size < 0) {
-    return false;
-  }
+is_valid_user_buffer(void *uaddr, int num_elements, int element_size) 
+{
+  int buffer_size = num_elements * element_size;
+  void *end_addr = uaddr + buffer_size;
 
-  /* Calculate the total buffer size and set up for byte-wise checking. */
-  int total_size = num_elements * element_size;
-  char *addr = (char *) uaddr;
-  struct thread *t = thread_current();
-
-  /* Check that each page within the buffer is valid. */
-  for (int offset = 0; offset < total_size; offset += PGSIZE) {
-    if (!is_user_vaddr(addr + offset) || 
-        pagedir_get_page(t->pagedir, addr + offset) == NULL) {
+  /* Verify each page boundary within the buffer, starting from uaddr. */
+  for (void *addr = uaddr; addr < end_addr; addr += PGSIZE) {
+    if (!is_user_address_mapped(addr))
       return false;
-    }
   }
 
-  /* Verify the last byte in the buffer to complete boundary check. */
-  return is_user_vaddr(addr + total_size - 1) && 
-         pagedir_get_page(t->pagedir, addr + total_size - 1) != NULL;
+  /* Check the end of the buffer. */
+  return is_user_address_mapped(end_addr);
 }
