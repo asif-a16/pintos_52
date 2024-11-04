@@ -45,12 +45,6 @@ struct parent_child_relation            /* Struct for parent-child relation. */
     struct lock lock;                   /* Parent-child's relation lock. */
   };
 
-struct file_descriptor_entry {
-  int fd;                   // File descriptor
-  struct file *file;        // Pointer to the open file
-  struct hash_elem hash_elem;
-};
-
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The

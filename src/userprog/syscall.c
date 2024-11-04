@@ -261,7 +261,6 @@ open_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Retrieve the file name from the stack
   const char *file = *(const char **)(stack_pointer + 1);
-
   f->eax = open(file);
 }
 

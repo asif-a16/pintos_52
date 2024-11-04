@@ -66,6 +66,8 @@ static long long user_ticks;    /* # of timer ticks in user programs. */
 #define TIME_SLICE 4            /* # of timer ticks to give each thread. */
 static unsigned thread_ticks;   /* # of timer ticks since last yield. */
 
+#define FD_INITIAL 2
+
 /* If false (default), use round-robin scheduler.
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "-mlfqs". */
@@ -376,8 +378,9 @@ thread_create (const char *name, int priority,
 
   #ifdef USERPROG
     struct parent_child_relation *pcr = pcr_init (t->tid);
-    if (pcr == NULL || !hash_init (&thread_current ()->children_pcrs,
-            pcr_hash, pcr_hash_cmp, NULL))
+    if (pcr == NULL || 
+        !hash_init (&thread_current ()->children_pcrs, pcr_hash, pcr_hash_cmp, NULL) || 
+        !hash_init(&thread_current ()->fd_hashmap, fd_hash, fd_hash_cmp, NULL))
     return TID_ERROR;
 
     t->parent_pcr = pcr;
@@ -754,8 +757,8 @@ init_thread (struct thread *t, const char *name, int priority,
   t->magic = THREAD_MAGIC;
   t->nice = nice;
   t->recent_cpu = recent_cpu;
+  t->fd_id = FD_INITIAL;
   list_init (&t->locks);
-
 
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
