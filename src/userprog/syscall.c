@@ -15,12 +15,22 @@
 #define STDIN_FILENO  0   // Standard input (stdin)
 #define STDOUT_FILENO 1   // Standard output (stdout)
 #define STDERR_FILENO 2   // Standard error (stderr)
+
 #define CODE_ERROR -1
 #define ARG_SIZE sizeof(uint32_t)
+
 #define ONE_ARG 1
 #define TWO_ARGS 2
 #define THREE_ARGS 3
 #define MAX_USER_PAGES 4
+
+#define ARG_OFFSET_1 1  // First argument offset
+#define ARG_OFFSET_2 2  // Second argument offset
+#define ARG_OFFSET_3 3  // Third argument offset
+
+// Extracts a value from the stack at offset and casts it to the specified type.
+#define STACK_ARG(sp, offset, type) \
+    (*(type *)((sp) + (offset) * sizeof(void *)))
 
 static struct lock fs_global_lock;
 typedef tid_t pid_t;
