@@ -200,18 +200,12 @@ create_handler(struct intr_frame *f, uint32_t *stack_pointer)
     exit(CODE_ERROR);
     NOT_REACHED();
   }
-
+  
   // Retrieve the file name from the stack
   const char *file = *(const char **)(stack_pointer + 1);
 
   // Retrieve the file size from the stack
   unsigned initial_size = *(unsigned *)(stack_pointer + 2);
-
-  // Validate the file name
-  if (file == NULL || !file[0]) {
-    exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   f->eax = create(file, initial_size);
 }
