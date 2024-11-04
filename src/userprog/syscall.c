@@ -376,12 +376,6 @@ write_handler(struct intr_frame *f, uint32_t *stack_pointer)
   const void *buffer = *(const void **)(stack_pointer + 2);
   unsigned size = *(unsigned *)(stack_pointer + 3);
 
-  // Validate the buffer
-  if (!is_user_vaddr(buffer) || !is_user_vaddr(buffer + size)) {
-    exit(CODE_ERROR);
-    NOT_REACHED();
-  }
-
   f->eax = write(fd, buffer, size);
 }
 
