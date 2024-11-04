@@ -86,7 +86,7 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
-unsigned
+static unsigned
 fd_hash (const struct hash_elem *e, void *aux UNUSED)
 {
   struct file *f = hash_entry (e, struct file, fd_hash_elem);
@@ -94,10 +94,10 @@ fd_hash (const struct hash_elem *e, void *aux UNUSED)
 }
 
 /* Comparator function for file descriptors */
-bool 
+static bool 
 fd_hash_cmp(const struct hash_elem *a,
-                  const struct hash_elem *b,
-                  void *aux UNUSED) 
+            const struct hash_elem *b,
+            void *aux UNUSED) 
 {
   struct file *fst = hash_entry (a, struct file, fd_hash_elem);
   struct file *snd = hash_entry (b, struct file, fd_hash_elem);

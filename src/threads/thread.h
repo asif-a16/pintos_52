@@ -112,7 +112,7 @@ struct thread
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Tick which thread should wake on. */
-	 struct list locks;                  /* Locks that are held by the thread. */
+	  struct list locks;                  /* Locks that are held by the thread. */
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
@@ -139,11 +139,6 @@ struct thread
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
-
-/* File descriptor functions */
-unsigned fd_hash(const struct hash_elem *e, void *aux UNUSED);
-bool fd_hash_cmp(const struct hash_elem *a, const struct hash_elem *b,
-                  void *aux UNUSED);
 
 /* Parent-child relation functions */
 struct parent_child_relation *pcr_init (tid_t);

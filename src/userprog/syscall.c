@@ -281,6 +281,8 @@ open (const char *file)
 
   struct thread *cur = thread_current();
   f->fd = cur->fd_id++;
+  printf("cur file fd = %d", f->fd);
+  return;
   
   if (hash_insert(&cur->fd_hashmap, &f->fd_hash_elem) == NULL) { return f->fd; }
   NOT_REACHED();
