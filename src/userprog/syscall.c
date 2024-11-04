@@ -118,7 +118,7 @@ halt(void)
 
 /* Freeing function for each file descriptor entry */
 static void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
-  struct file *f = hash_entry(e, struct file, fd_hash_elem);
+  struct file *f = hash_entry(e, struct file, hash_elem);
   file_close(f);
 }
 
@@ -280,9 +280,9 @@ open (const char *file)
   if (f == NULL) { return CODE_ERROR; }
 
   struct thread *cur = thread_current();
-  f->fd = cur->fd_id++;
-  
-  if (hash_insert(&cur->fd_hashmap, &f->fd_hash_elem) == NULL) { return f->fd; }
+  f->fd = cur->fd_next++;
+
+  if (hash_insert(&cur->fd_hashmap, &f->hash_elem) == NULL) { return f->fd; }
   NOT_REACHED();
 }
 
@@ -500,7 +500,7 @@ close (int fd)
   }
 
   struct thread *cur = thread_current();
-  hash_delete(&cur->fd_hashmap, &f->fd_hash_elem);
+  hash_delete(&cur->fd_hashmap, &f->hash_elem);
   file_close(f);
 }
 

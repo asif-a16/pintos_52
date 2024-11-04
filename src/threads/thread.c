@@ -26,6 +26,13 @@
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
 
+#ifdef USERPROG
+static unsigned fd_hash (const struct hash_elem *e, void *aux UNUSED);
+static bool fd_hash_compare (const struct hash_elem *a,
+ const struct hash_elem *b,
+ void *aux UNUSED);
+#endif
+
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
 static struct list ready_list;
@@ -85,25 +92,6 @@ static void *alloc_frame (struct thread *, size_t size);
 static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
-
-static unsigned
-fd_hash (const struct hash_elem *e, void *aux UNUSED)
-{
-  struct file *f = hash_entry (e, struct file, fd_hash_elem);
-  return hash_int (f->fd);
-}
-
-/* Comparator function for file descriptors */
-static bool 
-fd_hash_cmp(const struct hash_elem *a,
-            const struct hash_elem *b,
-            void *aux UNUSED) 
-{
-  struct file *fst = hash_entry (a, struct file, fd_hash_elem);
-  struct file *snd = hash_entry (b, struct file, fd_hash_elem);
-    
-  return fst->fd < snd->fd;
-}
 
 /* Initialises a new parent-child relation and
    ensures there is space in memory for it. */
@@ -225,7 +213,7 @@ thread_start (void)
       PANIC ("Unable to initialise children hashmap for the OS");
 
     // Initialize the open_files hashmap for each thread
-    if (!hash_init(&thread_current ()->fd_hashmap, fd_hash, fd_hash_cmp, NULL))
+    if (!hash_init (&thread_current ()->fd_hashmap, fd_hash, fd_hash_compare, NULL))
       PANIC ("Unable to initialise open files hashmap for the OS");
   #endif
   
@@ -380,8 +368,8 @@ thread_create (const char *name, int priority,
     struct parent_child_relation *pcr = pcr_init (t->tid);
     if (pcr == NULL || 
         !hash_init (&thread_current ()->children_pcrs, pcr_hash, pcr_hash_cmp, NULL) || 
-        !hash_init(&thread_current ()->fd_hashmap, fd_hash, fd_hash_cmp, NULL))
-    return TID_ERROR;
+        !hash_init (&t->fd_hashmap, fd_hash, fd_hash_compare, NULL))
+      return TID_ERROR;
 
     t->parent_pcr = pcr;
     hash_insert (&cur->children_pcrs, &pcr->elem);
@@ -757,7 +745,7 @@ init_thread (struct thread *t, const char *name, int priority,
   t->magic = THREAD_MAGIC;
   t->nice = nice;
   t->recent_cpu = recent_cpu;
-  t->fd_id = FD_INITIAL;
+  t->fd_next = FD_INITIAL;
   list_init (&t->locks);
 
   old_level = intr_disable ();
@@ -889,3 +877,24 @@ allocate_tid (void)
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
+
+#ifdef USERPROG
+static unsigned
+fd_hash (const struct hash_elem *e, void *aux UNUSED)
+{
+ struct file *f = hash_entry (e, struct file, hash_elem);
+
+ return hash_int (f->fd);
+}
+
+static bool
+fd_hash_compare (const struct hash_elem *a,
+                 const struct hash_elem *b,
+                 void *aux UNUSED)
+{
+ struct file *fst = hash_entry (a, struct file, hash_elem);
+ struct file *snd = hash_entry (b, struct file, hash_elem);
+
+ return fst->fd < snd->fd;
+}
+#endif

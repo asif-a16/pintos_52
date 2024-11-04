@@ -180,10 +180,10 @@ struct file *process_get_file(int fd)
 
   struct file f_temp;
   f_temp.fd = fd;  // Temporary structure for lookup
-  struct hash_elem *e = hash_find(&cur->fd_hashmap, &f_temp.fd_hash_elem);
+  struct hash_elem *e = hash_find(&cur->fd_hashmap, &f_temp.hash_elem);
 
   if (e != NULL) {
-      struct file *f_entry = hash_entry(e, struct file, fd_hash_elem);
+      struct file *f_entry = hash_entry(e, struct file, hash_elem);
       
       return f_entry;
   }

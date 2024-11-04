@@ -123,7 +123,7 @@ struct thread
     int exit_status;
 
     struct hash fd_hashmap;   /* Hashmap for file descriptors */
-    int fd_id;                /* Unique id for each file open */
+    int fd_next;              /* Next available file descriptor, starts at 2 */
 
   #ifdef USERPROG
     /* Owned by userprog/process.c. */
