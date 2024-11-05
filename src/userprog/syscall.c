@@ -10,6 +10,7 @@
 #include "threads/vaddr.h"
 #include "devices/shutdown.h"
 #include "devices/input.h"
+#include "pagedir.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
@@ -24,13 +25,12 @@
 #define THREE_ARGS 3
 #define MAX_USER_PAGES 4
 
-#define ARG_OFFSET_1 1  // First argument offset
-#define ARG_OFFSET_2 2  // Second argument offset
-#define ARG_OFFSET_3 3  // Third argument offset
+#define OFFSET_1 1  // First argument offset
+#define OFFSET_2 2  // Second argument offset
+#define OFFSET_3 3  // Third argument offset
 
 // Extracts a value from the stack at offset and casts it to the specified type.
-#define STACK_ARG(sp, offset, type) \
-    (*(type *)((sp) + (offset) * sizeof(void *)))
+#define STACK_ARG(TYPE, OFFSET) (*(TYPE *)(stack_pointer + (OFFSET)))
 
 static struct lock fs_global_lock;
 typedef tid_t pid_t;
@@ -137,7 +137,7 @@ exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
 
   // Extract the exit status from the user stack.
-  int status = *(int *)(stack_pointer + 1);
+  int status = STACK_ARG(int, 1);
 
   exit(status);
   NOT_REACHED();
@@ -169,7 +169,7 @@ static void
 exec_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Retrieve the command line argument from the stack.
-  const char *cmd_line = *(const char **)(stack_pointer + 1);
+  const char *cmd_line = STACK_ARG(const char *, OFFSET_1);
 
   f->eax = exec(cmd_line);
 }
@@ -190,7 +190,7 @@ static void
 wait_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Extract the child_tid argument from the stack.
-  tid_t child_tid = *(tid_t *)(stack_pointer + 1);
+  tid_t child_tid = STACK_ARG(tid_t, OFFSET_1);
 
   f->eax = wait(child_tid);
 }
@@ -212,10 +212,10 @@ create_handler(struct intr_frame *f, uint32_t *stack_pointer)
   }
   
   // Retrieve the file name from the stack
-  const char *file = *(const char **)(stack_pointer + 1);
+  const char *file = STACK_ARG(const char *, OFFSET_1);
 
   // Retrieve the file size from the stack
-  unsigned initial_size = *(unsigned *)(stack_pointer + 2);
+  unsigned initial_size = STACK_ARG(unsigned, OFFSET_2);
 
   f->eax = create(file, initial_size);
 }
@@ -240,7 +240,7 @@ static void
 remove_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Retrieve the file name from the stack
-  const char *file = *(const char **)(stack_pointer + 1);
+  const char *file = STACK_ARG(const char *, OFFSET_1);
 
   if (file == NULL || !file[0]) {
     exit(CODE_ERROR);
@@ -270,7 +270,7 @@ static void
 open_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Retrieve the file name from the stack
-  const char *file = *(const char **)(stack_pointer + 1);
+  const char *file = STACK_ARG(const char *, OFFSET_1);
   f->eax = open(file);
 }
 
@@ -300,7 +300,7 @@ static void
 filesize_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Retrieve the file descriptor from the stack
-  int fd = *(int *)(stack_pointer + 1);
+  int fd = STACK_ARG(int, OFFSET_1);
 
   f->eax = filesize (fd);
 }
@@ -331,9 +331,9 @@ read_handler(struct intr_frame *f, uint32_t *stack_pointer)
   }
 
   // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  void *buffer = *(void **)(stack_pointer + 2);
-  unsigned size = *(unsigned *)(stack_pointer + 3);
+  int fd = STACK_ARG(int, OFFSET_1);
+  void *buffer = STACK_ARG(void *, OFFSET_2);
+  unsigned size = STACK_ARG(unsigned, OFFSET_3);
 
   f->eax = read (fd, buffer, size);
 }
@@ -381,9 +381,9 @@ write_handler(struct intr_frame *f, uint32_t *stack_pointer)
   }
 
   // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  const void *buffer = *(const void **)(stack_pointer + 2);
-  unsigned size = *(unsigned *)(stack_pointer + 3);
+  int fd = STACK_ARG(int, OFFSET_1);
+  const void *buffer = STACK_ARG(const void *, OFFSET_2);
+  unsigned size = STACK_ARG(unsigned, OFFSET_3);
 
   f->eax = write(fd, buffer, size);
 }
@@ -432,8 +432,8 @@ seek_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
   }
 
   // Extract the arguments from the stack
-  int fd = *(int *)(stack_pointer + 1);
-  unsigned position = *(unsigned *)(stack_pointer + 2);
+  int fd = STACK_ARG(int, OFFSET_1);
+  unsigned position = STACK_ARG(unsigned, OFFSET_2);
 
   seek(fd, position);
 }
@@ -460,7 +460,7 @@ static void
 tell_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
   // Extract the file descriptor from the stack
-  int fd = *(int *)(stack_pointer + 1);
+  int fd = STACK_ARG(int, OFFSET_1);
 
   f->eax = tell(fd);
 }
@@ -490,7 +490,7 @@ static void
 close_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
   // Extract the file descriptor from the stack
-  int fd = *(int *)(stack_pointer + 1);
+  int fd = STACK_ARG(int, OFFSET_1);
 
   close(fd);
 }
