@@ -506,7 +506,8 @@ close (int fd)
 
   struct file *f = process_get_file(fd);
   if (f == NULL) {
-    //return EXIT_ERROR;
+    exit(CODE_ERROR);
+    NOT_REACHED();
   }
 
   struct thread *cur = thread_current();
