@@ -8,11 +8,11 @@
 /* An open file. */
 struct file
 {
- struct inode *inode; /* File’s inode. */
- off_t pos; /* Current position. */
- bool deny_write; /* Has file_deny_write() been called? */
- int fd; /* File descriptor for file */
- struct hash_elem hash_elem; /* For fds_hashmap in thread.h*/
+ struct inode *inode;        /* File’s inode. */
+ off_t pos;                  /* Current position. */
+ bool deny_write;            /* Has file_deny_write() been called? */
+ int fd;                     /* File descriptor for file */
+ struct hash_elem hash_elem; /* For storing the file in the fd hash table. */
 };
 
 struct inode;
