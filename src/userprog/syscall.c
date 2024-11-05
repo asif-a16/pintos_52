@@ -2,6 +2,7 @@
 #include "filesys/filesys.h"
 #include "userprog/process.h"
 #include "userprog/syscall.h"
+#include "userprog/pagedir.h"
 #include <stdio.h>
 #include <syscall-nr.h>
 #include "threads/interrupt.h"
@@ -10,7 +11,6 @@
 #include "threads/vaddr.h"
 #include "devices/shutdown.h"
 #include "devices/input.h"
-#include "pagedir.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
