@@ -117,14 +117,16 @@ struct thread
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
 
-    /* Additional properties for Advanced Scheduler. */
-    int nice;
-    /* Additional properties for User Programs. */
-    int exit_status;
+    int nice;        /* Additional properties for Advanced Scheduler. */
+    int exit_status; /* Additional properties for User Programs. */
+
+    /* Pointer to file structure for the executable associated with this thread.
+    Ensures the executable remains open while the program is running. */
+    struct file *loaded_exe;
 
     struct hash fd_hashmap;   /* Hashmap for file descriptors */
     int fd_next;              /* Next available file descriptor, starts at 2 */
-
+    
   #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                        /* Page directory. */
