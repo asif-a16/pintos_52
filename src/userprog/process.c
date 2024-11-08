@@ -23,7 +23,8 @@
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
 #define NULL_SENTINEL 0
-#define RETURN_ADDRESS 0
+#define FAKE_RETURN_ADDRESS 0
+#define MAX_ARGS 128
 
 #define PUSH_WORD(ESP, VALUE, TYPE) { \
         ESP -= WORD_SIZE; *(TYPE *) ESP = (TYPE) VALUE; }
@@ -70,8 +71,7 @@ process_execute (const char *file_name)
   return tid;
 }
 
-/* A thread function that loads a user process and starts it
-   running. */
+/* A thread function that loads a user process and starts it running. */
 static void
 start_process (void *file_name_)
 {
@@ -85,7 +85,7 @@ start_process (void *file_name_)
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
   success = load (thread_name (), &if_.eip, &if_.esp);
-  int arg_count = 0, argv_bytes = 0;  // Number of args and padding
+  int argc = 0, argv_bytes = 0;  // Number of args and padding
   char *esp_copy = if_.esp;           // Creates a copy of the pointer
 
   struct thread *cur = thread_current ();
@@ -106,14 +106,31 @@ start_process (void *file_name_)
 
   while (arg)
     {
+      /* Check if argument overflow */
+      if (argc > MAX_ARGS)
+        goto exit;
+
       int arg_size = strlen(arg) + 1;
       esp_copy -= arg_size;
       strlcpy (esp_copy, arg, arg_size);
-      arg_count++;
+      argc++;
       argv_bytes += arg_size;
 
       arg = strtok_r (NULL, " ", &save_ptr);
     }
+
+  /* Calculate remaining stack size */
+  int remaining_stack_size = 
+                            sizeof(void *)          /* Fake return address */
+                          + sizeof(int)             /* argc */
+                          + sizeof(char **)         /* argv */
+                          + (sizeof(char *) * argc) /* Argument ptrs */
+                          + sizeof(char *);         /* Null sentinel */
+
+  /* Check for overflow */
+  int total_size = argv_bytes + remaining_stack_size;
+  if (total_size < argv_bytes || total_size > PGSIZE)
+    goto exit;
 
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
 
@@ -129,8 +146,8 @@ start_process (void *file_name_)
     }
 
   PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
-  PUSH_WORD (esp_copy, arg_count, int);
-  PUSH_WORD (esp_copy, RETURN_ADDRESS, void *);
+  PUSH_WORD (esp_copy, argc, int);
+  PUSH_WORD (esp_copy, FAKE_RETURN_ADDRESS, void *);
 
   if_.esp = esp_copy;
 
