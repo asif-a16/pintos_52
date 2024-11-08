@@ -119,9 +119,10 @@ get_pcr (tid_t child_id, struct hash *children)
 {
   struct parent_child_relation temp_pcr;
   temp_pcr.child_id = child_id;
+
   struct hash_elem *pcr_elem = hash_find (children, &temp_pcr.elem);
   if (pcr_elem == NULL)
-  return NULL;
+    return NULL;
 
   return hash_entry (pcr_elem, struct parent_child_relation, elem);
 }

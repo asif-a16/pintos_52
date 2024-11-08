@@ -189,10 +189,9 @@ exec(const char *cmd_line)
 static void
 wait_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Extract the child_tid argument from the stack.
-  tid_t child_tid = STACK_ARG(tid_t, OFFSET_1);
+  pid_t child_pid = STACK_ARG(pid_t, OFFSET_1);
 
-  f->eax = wait(child_tid);
+  f->eax = wait(child_pid);
 }
 
 static int
