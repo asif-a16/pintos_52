@@ -227,32 +227,33 @@ process_exit (void)
      to the kernel-only page directory. */
   pd = cur->pagedir;
   if (pd != NULL) 
-    {
-      /* Correct ordering here is crucial.  We must set
-         cur->pagedir to NULL before switching page directories,
-         so that a timer interrupt can't switch back to the
-         process page directory.  We must activate the base page
-         directory before destroying the process's page
-         directory, or our active page directory will be one
-         that's been freed (and cleared). */
-      cur->pagedir = NULL;
-      pagedir_activate (NULL);
-      pagedir_destroy (pd);
-    }
+  {
+    /* Correct ordering here is crucial.  We must set
+        cur->pagedir to NULL before switching page directories,
+        so that a timer interrupt can't switch back to the
+        process page directory.  We must activate the base page
+        directory before destroying the process's page
+        directory, or our active page directory will be one
+        that's been freed (and cleared). */
+    cur->pagedir = NULL;
+    pagedir_activate (NULL);
+    pagedir_destroy (pd);
+  }
 
   hash_destroy (&cur->children_pcrs, free_pcr);
   lock_acquire (&cur->parent_pcr->lock);
   sema_up (&cur->parent_pcr->sema);
+  
   if (cur->parent_pcr->parent_is_dead)
-    {
-      lock_release (&cur->parent_pcr->lock);
-      free (cur->parent_pcr);
-    }
+  {
+    lock_release (&cur->parent_pcr->lock);
+    free (cur->parent_pcr);
+  }
   else
-    {
-      cur->parent_pcr->child_is_dead = true;
-      lock_release (&cur->parent_pcr->lock);
-    }
+  {
+    cur->parent_pcr->child_is_dead = true;
+    lock_release (&cur->parent_pcr->lock);
+  }
 
   file_close (cur->loaded_exe);  
 }

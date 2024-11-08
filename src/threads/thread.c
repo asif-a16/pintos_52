@@ -102,7 +102,7 @@ pcr_init (tid_t child)
                                        sizeof (struct parent_child_relation));
 
   if (pcr == NULL)
-  return NULL;
+    return NULL;
 
   pcr->child_id = child;
   pcr->parent_is_dead = false;
@@ -133,13 +133,15 @@ pcr_hash (const struct hash_elem *e, void *x UNUSED)
 {
   struct parent_child_relation *pcr =
          hash_entry (e, struct parent_child_relation, elem);
+
   return hash_int (pcr->child_id);
 }
 
 /* A comparator function which compares pcr hash elements by
    comparing the child's identifier. */
 bool
-pcr_hash_cmp (const struct hash_elem *a, const struct hash_elem *b,
+pcr_hash_cmp (const struct hash_elem *a,
+              const struct hash_elem *b,
               void *x UNUSED)
 {
   struct parent_child_relation *pcr_a =
@@ -160,12 +162,12 @@ free_pcr (struct hash_elem *e, void *x UNUSED)
   lock_acquire(&pcr->lock);
   pcr->parent_is_dead = true;
   if (pcr->child_is_dead)
-    {
-      lock_release(&pcr->lock);
-      free(pcr);
-    }
+  {
+    lock_release(&pcr->lock);
+    free(pcr);
+  }
   else
-  lock_release(&pcr->lock);
+    lock_release(&pcr->lock);
 }
 
 /* Initializes the threading system by transforming the code
@@ -209,12 +211,12 @@ void
 thread_start (void) 
 {
   #ifdef USERPROG
-    if (!hash_init (&thread_current ()->children_pcrs,
-                    pcr_hash, pcr_hash_cmp, NULL))
+    struct thread *cur = thread_current ();
+    if (!hash_init (&cur->children_pcrs, pcr_hash, pcr_hash_cmp, NULL))
       PANIC ("Unable to initialise children hashmap for the OS");
 
     // Initialize the open_files hashmap for each thread
-    if (!hash_init (&thread_current ()->fd_hashmap, fd_hash, fd_hash_compare, NULL))
+    if (!hash_init (&cur->fd_hashmap, fd_hash, fd_hash_compare, NULL))
       PANIC ("Unable to initialise open files hashmap for the OS");
   #endif
   
