@@ -48,21 +48,24 @@ process_execute (const char *file_name)
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
-  strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
 
+  strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
   strtok_r (fn, " ", &save_ptr);
+
   /* Create a new thread with fn (the first argument) as it's name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
   else
   {
-    struct parent_child_relation *pcr = get_pcr (tid,
-           &thread_current ()->children_pcrs);
+    struct parent_child_relation *pcr = 
+      get_pcr (tid, &thread_current()->children_pcrs);
+
     sema_down (&pcr->sema);
     if (!pcr->child_is_loaded)
-    tid = TID_ERROR;
+      tid = TID_ERROR;
   }
+
   return tid;
 }
 
