@@ -18,6 +18,7 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 #include "threads/malloc.h"
+#include "userprog/syscall.h"
 
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
@@ -95,6 +96,10 @@ start_process (void *file_name_)
       lock_release (&cur->parent_pcr->lock);
       sema_up (&cur->parent_pcr->sema);
     }
+
+  /* Exit if loading failed or file_name exceeds page size. */
+  if (!success || strlen (file_name) > PGSIZE)
+    goto exit;
 
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
