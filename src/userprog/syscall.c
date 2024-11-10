@@ -95,19 +95,13 @@ static void syscall_handler(struct intr_frame *f UNUSED) {
   uint32_t *stack_pointer = f->esp;
 
   if (!is_valid_user_buffer(stack_pointer, ONE_ARG, ARG_SIZE)) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
-  // Extract syscall number from stack
   int syscall_num = *(int *)(stack_pointer);
 
   // Check if syscall number is valid
-  if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM) {
+  if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM)
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   // Call the corresponding syscall handler
   syscall_table[syscall_num](f, stack_pointer);
@@ -135,12 +129,9 @@ static void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
 static void
 exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
-
-  // Extract the exit status from the user stack.
   int status = STACK_ARG(int, 1);
 
   exit(status);
-  NOT_REACHED();
 }
 
 /* Terminates the current user program, sending its exit status to the kernel.
@@ -168,7 +159,6 @@ exit(int status)
 static void
 exec_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Retrieve the command line argument from the stack.
   const char *cmd_line = STACK_ARG(const char *, OFFSET_1);
 
   f->eax = exec(cmd_line);
@@ -178,10 +168,7 @@ static pid_t
 exec(const char *cmd_line)
 {
   if (!is_valid_user_string ((char *) cmd_line, PGSIZE * MAX_USER_PAGES))
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   return (pid_t) process_execute (cmd_line);
 }
@@ -203,17 +190,10 @@ wait(pid_t pid)
 static void
 create_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Check if the first argument (pointer to filename) and second argument (file size) are valid
-  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) 
-  {
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE))
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
   
-  // Retrieve the file name from the stack
   const char *file = STACK_ARG(const char *, OFFSET_1);
-
-  // Retrieve the file size from the stack
   unsigned initial_size = STACK_ARG(unsigned, OFFSET_2);
 
   f->eax = create(file, initial_size);
@@ -223,10 +203,7 @@ static bool
 create (const char *file, unsigned initial_size)
 {
   if (!is_valid_user_string ((char *) file, PGSIZE * MAX_USER_PAGES))
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
   
   lock_acquire(&fs_global_lock);
   bool if_success = filesys_create(file, initial_size);
@@ -238,13 +215,7 @@ create (const char *file, unsigned initial_size)
 static void
 remove_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Retrieve the file name from the stack
   const char *file = STACK_ARG(const char *, OFFSET_1);
-
-  if (file == NULL || !file[0]) {
-    exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   f->eax = remove(file);
 }
@@ -253,10 +224,7 @@ static bool
 remove (const char *file ) 
 {
   if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES))
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
   
   lock_acquire(&fs_global_lock);
   bool if_success = filesys_remove(file);
@@ -268,8 +236,8 @@ remove (const char *file )
 static void
 open_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Retrieve the file name from the stack
   const char *file = STACK_ARG(const char *, OFFSET_1);
+
   f->eax = open(file);
 }
 
@@ -277,28 +245,27 @@ static int
 open (const char *file) 
 {
   if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES))
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   lock_acquire(&fs_global_lock);
   struct file *f = filesys_open(file);
   lock_release(&fs_global_lock);
   
-  if (f == NULL) { return CODE_ERROR; }
+  if (f == NULL)
+    return CODE_ERROR;
 
   struct thread *cur = thread_current();
   f->fd = cur->fd_next++;
 
-  if (hash_insert(&cur->fd_hashmap, &f->hash_elem) == NULL) { return f->fd; }
+  if (hash_insert(&cur->fd_hashmap, &f->hash_elem) == NULL)
+    return f->fd;
+  
   NOT_REACHED();
 }
 
 static void
 filesize_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Retrieve the file descriptor from the stack
   int fd = STACK_ARG(int, OFFSET_1);
 
   f->eax = filesize (fd);
@@ -308,9 +275,8 @@ static int
 filesize (int fd) 
 {
   struct file *f = process_get_file(fd);
-  if (f == NULL) {
+  if (f == NULL)
     return CODE_ERROR;
-  }
 
   lock_acquire(&fs_global_lock);
   int file_len = file_length(f);
@@ -322,14 +288,9 @@ filesize (int fd)
 static void
 read_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Validate the first three arguments (fd, buffer, and size)
   if (!is_valid_user_buffer(stack_pointer, THREE_ARGS, ARG_SIZE)) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
-  // Extract the arguments from the stack
   int fd = STACK_ARG(int, OFFSET_1);
   void *buffer = STACK_ARG(void *, OFFSET_2);
   unsigned size = STACK_ARG(unsigned, OFFSET_3);
@@ -340,12 +301,8 @@ read_handler(struct intr_frame *f, uint32_t *stack_pointer)
 static int
 read (int fd, void *buffer, unsigned size) 
 {
-  // Validate the buffer pointer
-  if (!is_valid_user_buffer(buffer, size, sizeof (uint8_t))) 
-  {
+  if (!is_valid_user_buffer(buffer, size, sizeof (uint8_t)))
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   // Handle reading from standard input
   if (fd == STDIN_FILENO) {
@@ -358,9 +315,8 @@ read (int fd, void *buffer, unsigned size)
   }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL) {
+  if (f == NULL)
     return CODE_ERROR;
-  }
 
   lock_acquire(&fs_global_lock);
   int bytes_read = file_read(f, buffer, size);
@@ -372,14 +328,9 @@ read (int fd, void *buffer, unsigned size)
 static void
 write_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Validate the first three arguments (fd, buffer, and size)
   if (!is_valid_user_buffer(stack_pointer, THREE_ARGS, ARG_SIZE)) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
-  // Extract the arguments from the stack
   int fd = STACK_ARG(int, OFFSET_1);
   const void *buffer = STACK_ARG(const void *, OFFSET_2);
   unsigned size = STACK_ARG(unsigned, OFFSET_3);
@@ -391,16 +342,7 @@ static int
 write(int fd, const void *buffer, unsigned size) 
 {
   if (!is_valid_user_buffer((void *) buffer, size, sizeof (uint8_t))) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
-
-  // Validate the buffer pointer.
-  if (buffer == NULL || !is_user_vaddr(buffer)) {
-    exit(CODE_ERROR);
-    NOT_REACHED();
-  }
   
   if (fd == STDOUT_FILENO) {
     // Writing to console (STDOUT)
@@ -409,9 +351,8 @@ write(int fd, const void *buffer, unsigned size)
   }
 
   struct file *file = process_get_file(fd);
-  if (file == NULL) {
+  if (file == NULL)
     return CODE_ERROR;
-  }
 
   lock_acquire(&fs_global_lock);
   int bytes_written = file_write(file, buffer, size);
@@ -423,14 +364,9 @@ write(int fd, const void *buffer, unsigned size)
 static void
 seek_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
-  // Validate the first two arguments (fd and position)
   if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
-  // Extract the arguments from the stack
   int fd = STACK_ARG(int, OFFSET_1);
   unsigned position = STACK_ARG(unsigned, OFFSET_2);
 
@@ -441,16 +377,11 @@ static void
 seek (int fd, unsigned position)
 {
   if (fd <= 1) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL) {
+  if (f == NULL)
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   file_seek(f, position);
 }
@@ -458,7 +389,6 @@ seek (int fd, unsigned position)
 static void
 tell_handler(struct intr_frame *f, uint32_t *stack_pointer)
 {
-  // Extract the file descriptor from the stack
   int fd = STACK_ARG(int, OFFSET_1);
 
   f->eax = tell(fd);
@@ -468,15 +398,11 @@ static unsigned
 tell (int fd)
 {
   if (fd <= 1) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL) {
+  if (f == NULL)
     return CODE_ERROR;
-  }
 
   lock_acquire(&fs_global_lock);
   unsigned position = file_tell(f);
@@ -488,7 +414,6 @@ tell (int fd)
 static void
 close_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
-  // Extract the file descriptor from the stack
   int fd = STACK_ARG(int, OFFSET_1);
 
   close(fd);
@@ -498,16 +423,11 @@ static void
 close (int fd)
 {
   if (fd <= 1) 
-  {
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL) {
+  if (f == NULL)
     exit(CODE_ERROR);
-    NOT_REACHED();
-  }
 
   struct thread *cur = thread_current();
   hash_delete(&cur->fd_hashmap, &f->hash_elem);
