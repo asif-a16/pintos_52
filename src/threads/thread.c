@@ -14,6 +14,10 @@
 #include "threads/fixedpoint.h"
 #include "devices/timer.h"
 #include "threads/malloc.h"
+
+#include <hash.h>
+#include "filesys/file.h"
+
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -93,81 +97,77 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
-/* Initialises a new parent-child relation and
-   ensures there is space in memory for it. */
-struct parent_child_relation *
+/* Allocates and initializes a new pcr for the given child TID.
+   Returns a pointer to the pcr, or NULL if allocation fails. */
+struct pcr *
 pcr_init (tid_t child)
 {
-  struct parent_child_relation *pcr = (struct parent_child_relation *) malloc (
-                                       sizeof (struct parent_child_relation));
+  struct pcr *pcr = (struct pcr *) malloc (sizeof (struct pcr));
 
   if (pcr == NULL)
     return NULL;
 
-  pcr->child_id = child;
-  pcr->parent_is_dead = false;
-  pcr->child_is_dead = false;
-  pcr->child_is_loaded = false;
+  pcr->child_tid = child;
+  pcr->is_parent_dead = false;
+  pcr->is_child_dead = false;
+  pcr->is_child_loaded = false;
   sema_init (&pcr->sema, 0);
   lock_init (&pcr->lock);
+
   return pcr;
 }
 
-/* Gets the parent-child relation with the corresponding child identifier. */
-struct parent_child_relation *
-get_pcr (tid_t child_id, struct hash *children)
+/* Gets the pcr with the matching child_tid. */
+struct pcr *
+get_relation (tid_t child_tid, struct hash *children)
 {
-  struct parent_child_relation temp_pcr;
-  temp_pcr.child_id = child_id;
+ struct pcr pcr_temp;
+ pcr_temp.child_tid = child_tid; // Temporary structure for lookup
+ struct hash_elem *pcr_elem = hash_find (children, &pcr_temp.elem);
 
-  struct hash_elem *pcr_elem = hash_find (children, &temp_pcr.elem);
-  if (pcr_elem == NULL)
-    return NULL;
+ if (pcr_elem == NULL)
+  return NULL;
 
-  return hash_entry (pcr_elem, struct parent_child_relation, elem);
+ return hash_entry (pcr_elem, struct pcr, elem);
 }
 
-/* Gets the hash value for a pcr's hash elem */
 unsigned
-pcr_hash (const struct hash_elem *e, void *x UNUSED)
+pcr_hash (const struct hash_elem *e, void *aux UNUSED)
 {
-  struct parent_child_relation *pcr =
-         hash_entry (e, struct parent_child_relation, elem);
+ struct pcr *pcr = hash_entry (e, struct pcr, elem);
 
-  return hash_int (pcr->child_id);
+ return hash_int (pcr->child_tid);
 }
 
-/* A comparator function which compares pcr hash elements by
-   comparing the child's identifier. */
+/* Compares two pcr elements based on child TID for ordering in hash table. */
 bool
 pcr_hash_cmp (const struct hash_elem *a,
-              const struct hash_elem *b,
-              void *x UNUSED)
+ const struct hash_elem *b,
+ void *aux UNUSED)
 {
-  struct parent_child_relation *pcr_a =
-         hash_entry (a, struct parent_child_relation, elem);
-  struct parent_child_relation *pcr_b =
-         hash_entry (b, struct parent_child_relation, elem);
+ struct pcr *fst = hash_entry (a, struct pcr, elem);
+ struct pcr *snd = hash_entry (b, struct pcr, elem);
 
-  return pcr_a->child_id < pcr_b->child_id;
+ return fst->child_tid < snd->child_tid;
 }
 
-/* Frees the memory used by the parent-child relation */
+/* Frees memory allocated to a pcr if both parent and child are dead. */
 void
-free_pcr (struct hash_elem *e, void *x UNUSED)
+free_pcr (struct hash_elem *e, void *aux UNUSED)
 {
-  struct parent_child_relation *pcr =
-         hash_entry (e, struct parent_child_relation, elem);
+  struct pcr *pcr = hash_entry (e, struct pcr, elem);
+  bool should_free = false;
 
-  lock_acquire(&pcr->lock);
-  pcr->parent_is_dead = true;
-  if (pcr->child_is_dead)
-  {
-    lock_release(&pcr->lock);
-    free(pcr);
-  }
-  else
-    lock_release(&pcr->lock);
+  lock_acquire (&pcr->lock);
+  pcr->is_parent_dead = true;
+
+  if (pcr->is_child_dead)
+    should_free = true;
+
+  lock_release (&pcr->lock);
+
+  if (should_free)
+    free (pcr);
 }
 
 /* Initializes the threading system by transforming the code
@@ -212,12 +212,12 @@ thread_start (void)
 {
   #ifdef USERPROG
     struct thread *cur = thread_current ();
-    if (!hash_init (&cur->children_pcrs, pcr_hash, pcr_hash_cmp, NULL))
-      PANIC ("Unable to initialise children hashmap for the OS");
+    if (!hash_init (&cur->child_pcrs, pcr_hash, pcr_hash_cmp, NULL))
+      PANIC ("Unable to initialise child pcrs hashmap for the OS");
 
-    // Initialize the open_files hashmap for each thread
+    // Initialize the fd hashmap for each thread
     if (!hash_init (&cur->fd_hashmap, fd_hash, fd_hash_compare, NULL))
-      PANIC ("Unable to initialise open files hashmap for the OS");
+      PANIC ("Unable to initialise fd hashmap for the OS");
   #endif
   
   /* Create the idle thread. */
@@ -239,6 +239,7 @@ threads_ready (void)
 {
   return list_size (&ready_list);
 }
+
 static void 
 update_load_avg(void) {
   int ready_threads = (thread_current () != idle_thread);
@@ -246,8 +247,6 @@ update_load_avg(void) {
   {
     ready_threads += list_size (&bsd_ready_threads[i]);
   }
-  // load_avg = FP_ADD(FP_MULTIPLY (FP_DIVIDE_INT (INT_TO_FP (59), 60), load_avg),
-  //            FP_MULT_INT (FP_DIVIDE_INT (INT_TO_FP (1), 60), ready_threads));
 }
 
 static void
@@ -258,18 +257,19 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int32_t fp_priority = INT_TO_FP (PRI_MAX);
   fp_priority = FP_SUB (FP_SUB (fp_priority, rcpu_div_4), nice_mult_2);
   int new_priority = FP_ROUND_DOWN (fp_priority);
+
   if (new_priority > PRI_MAX)
-  t->priority = PRI_MAX;
+    t->priority = PRI_MAX;
   else if (new_priority < PRI_MIN)
-  t->priority = PRI_MIN;
+    t->priority = PRI_MIN;
   else
-  t->priority = new_priority;
+    t->priority = new_priority;
 
   if (t->status == THREAD_READY && t->priority != old_priority)
-    {
-      list_remove (&t->elem);
-      list_push_back (&bsd_ready_threads[t->priority], &t->elem);
-    }
+  {
+    list_remove (&t->elem);
+    list_push_back (&bsd_ready_threads[t->priority], &t->elem);
+  }
 }
 
 static void
@@ -287,7 +287,7 @@ thread_tick (void)
 
   if (thread_mlfqs) {
     /*Each time a timer interrupt occurs, recent cpu is incremented by 1 for the
-  running thread only, unless the idle thread is running*/
+    running thread only, unless the idle thread is running*/
 
     int ticks = timer_ticks();
 
@@ -295,7 +295,7 @@ thread_tick (void)
       t->recent_cpu = FP_ADD_INT(t->recent_cpu, 1);
 
       if (ticks % TIME_SLICE == 0)
-      recalc_thread_priority(t, NULL);
+        recalc_thread_priority(t, NULL);
     }
 
     if (ticks % TIMER_FREQ == 0) {
@@ -368,14 +368,12 @@ thread_create (const char *name, int priority,
   tid = t->tid = allocate_tid ();
 
   #ifdef USERPROG
-    struct parent_child_relation *pcr = pcr_init (t->tid);
-    if (pcr == NULL || 
-        !hash_init (&thread_current ()->children_pcrs, pcr_hash, pcr_hash_cmp, NULL) || 
-        !hash_init (&t->fd_hashmap, fd_hash, fd_hash_compare, NULL))
+    struct pcr *pcr = pcr_init (t->tid);
+    if (pcr == NULL)
       return TID_ERROR;
 
     t->parent_pcr = pcr;
-    hash_insert (&cur->children_pcrs, &pcr->elem);
+    hash_insert (&cur->child_pcrs, &pcr->elem);
   #endif
 
   /* Prepare thread for first run by initializing its stack.
@@ -397,6 +395,12 @@ thread_create (const char *name, int priority,
   sf = alloc_frame (t, sizeof *sf);
   sf->eip = switch_entry;
   sf->ebp = 0;
+
+  #ifdef USERPROG
+    if (!hash_init (&t->fd_hashmap, fd_hash, fd_hash_compare, NULL) ||
+    !hash_init (&t->child_pcrs, pcr_hash, pcr_hash_cmp, NULL))
+      return TID_ERROR;
+  #endif
 
   intr_set_level (old_level);
 
@@ -441,10 +445,12 @@ thread_unblock (struct thread *t)
 
   old_level = intr_disable ();
   ASSERT (t->status == THREAD_BLOCKED);
+
   if (thread_mlfqs)
-  list_push_back (&bsd_ready_threads[t->priority], &t->elem);
+    list_push_back (&bsd_ready_threads[t->priority], &t->elem);
   else
-  list_push_back (&ready_list, &t->elem);
+    list_push_back (&ready_list, &t->elem);
+
   t->status = THREAD_READY;
   intr_set_level (old_level);
 }
@@ -517,9 +523,9 @@ thread_yield (void)
   if (cur != idle_thread)
     {
       if (thread_mlfqs)
-      list_push_back (&bsd_ready_threads[cur->priority], &cur->elem);
+        list_push_back (&bsd_ready_threads[cur->priority], &cur->elem);
       else
-      list_push_back (&ready_list, &cur->elem);
+        list_push_back (&ready_list, &cur->elem);
     }
   cur->status = THREAD_READY;
   schedule ();
@@ -553,7 +559,7 @@ priority_cmp(const struct list_elem *a, const struct list_elem *b,
   struct thread *thread_b = list_entry(b, struct thread, elem);
 
   if (thread_mlfqs)
-  return thread_a->priority < thread_b->priority;
+    return thread_a->priority < thread_b->priority;
 
   return thread_get_defacto_priority (thread_a)
        < thread_get_defacto_priority (thread_b);
@@ -576,11 +582,11 @@ highest_ready_priority (void)
       for (int i = PRI_MAX; i >= 0; i--)
         {
           if (!list_empty (&bsd_ready_threads[i]))
-          return i;
+            return i;
         }
     }
   else if (!list_empty (&ready_list))
-  return thread_get_defacto_priority (highest_ready_priority_thread ());
+    return thread_get_defacto_priority (highest_ready_priority_thread ());
 
   return -1;
 }
@@ -593,7 +599,7 @@ thread_set_priority (int new_priority)
   thread_current ()->priority = new_priority;
   intr_set_level (old_level);
   if(thread_get_priority () <= highest_ready_priority ())
-  thread_yield();
+    thread_yield();
 }
 
 /* Returns the current thread's (de facto) priority. */
@@ -632,9 +638,8 @@ thread_set_nice (int new_nice)
   recalc_thread_priority(cur, NULL);
   /*If the running thread no longer has the highest priority, yields.*/
   /*ensure ready list to be sorted by priority*/
-  if (highest_ready_priority_thread()->priority > cur->priority) {
+  if (highest_ready_priority_thread()->priority > cur->priority)
     thread_yield();
-  }
 }
 
 /* Returns the current thread's nice value. */
@@ -781,7 +786,7 @@ next_thread_to_run (void)
     {
       int highest_priority = highest_ready_priority ();
       if (highest_priority == -1)
-      return idle_thread;
+        return idle_thread;
 
       return list_entry (list_pop_front (&bsd_ready_threads[highest_priority]),
                          struct thread, elem);
@@ -834,10 +839,10 @@ thread_schedule_tail (struct thread *prev)
      initial_thread because its memory was not obtained via
      palloc().) */
   if (prev != NULL && prev->status == THREAD_DYING && prev != initial_thread) 
-    {
-      ASSERT (prev != cur);
-      palloc_free_page (prev);
-    }
+  {
+    ASSERT (prev != cur);
+    palloc_free_page (prev);
+  }
 }
 
 /* Schedules a new process.  At entry, interrupts must be off and

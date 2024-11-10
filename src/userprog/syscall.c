@@ -153,12 +153,12 @@ exit(int status)
   printf ("%s: exit(%d)\n", thread_name (), status);
   struct thread *cur = thread_current ();
 
-  struct parent_child_relation *parent = cur->parent_pcr;
-  if (parent != NULL)
+  struct pcr *pcr = cur->parent_pcr;
+  if (pcr != NULL)
   {
-    parent->child_status = status;
-  } else {
-    cur->status = status;
+    lock_acquire (&pcr->lock);
+    pcr->child_exit_status = status;
+    lock_release (&pcr->lock);
   }
 
   hash_destroy (&cur->fd_hashmap, free_fd_entry);

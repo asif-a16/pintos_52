@@ -58,13 +58,12 @@ process_execute (const char *file_name)
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
-  else
-  {
-    struct parent_child_relation *pcr = 
-      get_pcr (tid, &thread_current()->children_pcrs);
+  else {
+    struct thread *cur = thread_current ();
+    struct pcr *pcr = get_relation (tid, &cur->child_pcrs); 
 
     sema_down (&pcr->sema);
-    if (!pcr->child_is_loaded)
+    if (!pcr->is_child_loaded)
       tid = TID_ERROR;
   }
 
@@ -90,12 +89,12 @@ start_process (void *file_name_)
 
   struct thread *cur = thread_current ();
   if (cur->parent_pcr != NULL)
-    {
-      lock_acquire (&cur->parent_pcr->lock);
-      cur->parent_pcr->child_is_loaded = success;
-      lock_release (&cur->parent_pcr->lock);
-      sema_up (&cur->parent_pcr->sema);
-    }
+  {
+    lock_acquire (&cur->parent_pcr->lock);
+    cur->parent_pcr->is_child_loaded = success;
+    lock_release (&cur->parent_pcr->lock);
+    sema_up (&cur->parent_pcr->sema);
+  }
 
   /* Exit if loading failed or file_name exceeds page size. */
   if (!success || strlen (file_name) > PGSIZE)
@@ -140,10 +139,10 @@ start_process (void *file_name_)
   PUSH_WORD (esp_copy, NULL_SENTINEL, char);
 
   while (esp_pusher != PHYS_BASE)
-    {
-      PUSH_WORD (esp_copy, esp_pusher, char *);
-      esp_pusher += strlen (esp_pusher) + 1;
-    }
+  {
+    PUSH_WORD (esp_copy, esp_pusher, char *);
+    esp_pusher += strlen (esp_pusher) + 1;
+  }
 
   PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
   PUSH_WORD (esp_copy, argc, int);
@@ -181,19 +180,17 @@ int
 process_wait (tid_t child_tid)
 {
   struct thread *cur = thread_current ();
-  struct parent_child_relation *child_pcr =
-   get_pcr (child_tid, &cur->children_pcrs);
-
+  struct pcr *child_pcr = get_relation (child_tid, &cur->child_pcrs);
   if (child_pcr == NULL)
     return -1;
-  
-  sema_down (&child_pcr->sema);
-  hash_delete (&cur->children_pcrs, &child_pcr->elem);
 
-  int child_status = child_pcr->child_status;
+  sema_down (&child_pcr->sema);
+  hash_delete (&cur->child_pcrs, &child_pcr->elem);
+
+  int child_exit_status = child_pcr->child_exit_status;
   free(child_pcr);
 
-  return child_status;
+  return child_exit_status;
 }
 
 /* Retrieves the file corresponding to a file descriptor `fd`.
@@ -207,13 +204,10 @@ struct file *process_get_file(int fd)
   f_temp.fd = fd;  // Temporary structure for lookup
   struct hash_elem *e = hash_find(&cur->fd_hashmap, &f_temp.hash_elem);
 
-  if (e != NULL) {
-    struct file *f_entry = hash_entry(e, struct file, hash_elem);
-    
-    return f_entry;
-  }
+  if (e == NULL)
+    return NULL;  // Invalid file descriptor
   
-  return NULL;  // Invalid file descriptor
+  return hash_entry(e, struct file, hash_elem); // Return requested file
 }
 
 /* Free the current process's resources. */
@@ -240,22 +234,20 @@ process_exit (void)
     pagedir_destroy (pd);
   }
 
-  hash_destroy (&cur->children_pcrs, free_pcr);
+  hash_destroy (&cur->child_pcrs, free_pcr);
   lock_acquire (&cur->parent_pcr->lock);
   sema_up (&cur->parent_pcr->sema);
-  
-  if (cur->parent_pcr->parent_is_dead)
+
+  if (cur->parent_pcr->is_parent_dead)
   {
     lock_release (&cur->parent_pcr->lock);
     free (cur->parent_pcr);
-  }
-  else
-  {
-    cur->parent_pcr->child_is_dead = true;
+  } else {
+    cur->parent_pcr->is_child_dead = true;
     lock_release (&cur->parent_pcr->lock);
   }
 
-  file_close (cur->loaded_exe);  
+  file_close(cur->loaded_exe);  
 }
 
 /* Sets up the CPU for running user code in the current
@@ -361,15 +353,16 @@ load (const char *file_name, void (**eip) (void), void **esp)
   t->pagedir = pagedir_create ();
   if (t->pagedir == NULL) 
     goto done;
+    
   process_activate ();
 
   /* Open executable file. */
   file = filesys_open (file_name);
   if (file == NULL) 
-    {
-      printf ("load: %s: open failed\n", file_name);
-      goto done; 
-    }
+  {
+    printf ("load: %s: open failed\n", file_name);
+    goto done; 
+  }
 
   file_deny_write (file);
   t->loaded_exe = file;
@@ -631,7 +624,6 @@ static int get_user (const uint8_t *uaddr) {
     : "=&a" (result) : "m" (*uaddr));
    return result; 
 } 
-
 
 /* Writes BYTE to user address UDST. 
 UDST must be below PHYS_BASE. 
