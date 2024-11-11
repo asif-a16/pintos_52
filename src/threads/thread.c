@@ -31,10 +31,10 @@
 #define THREAD_MAGIC 0xcd6abf4b
 
 #ifdef USERPROG
-static unsigned fd_hash (const struct hash_elem *e, void *aux UNUSED);
-static bool fd_hash_compare (const struct hash_elem *a,
- const struct hash_elem *b,
- void *aux UNUSED);
+  static unsigned fd_hash (const struct hash_elem *e, void *aux UNUSED);
+  static bool fd_hash_compare (const struct hash_elem *a,
+  const struct hash_elem *b,
+  void *aux UNUSED);
 #endif
 
 /* List of processes in THREAD_READY state, that is, processes
@@ -249,6 +249,10 @@ update_load_avg(void) {
   }
 }
 
+/* Recalculates priority of a given thread. Ensures new priority
+ is within range. If thread is READY and priority changes,
+ puts in appropriate bsd_ready_threads queue.
+ Called when recent_cpu and/or nice values are updated. */
 static void
 recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   int old_priority = t->priority;
@@ -258,6 +262,7 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   fp_priority = FP_SUB (FP_SUB (fp_priority, rcpu_div_4), nice_mult_2);
   int new_priority = FP_ROUND_DOWN (fp_priority);
 
+  /* Ensures new priority is within range */
   if (new_priority > PRI_MAX)
     t->priority = PRI_MAX;
   else if (new_priority < PRI_MIN)
@@ -272,6 +277,8 @@ recalc_thread_priority(struct thread *t, void *aux UNUSED) {
   }
 }
 
+/* Updates recent_cpu and recalculates priority of a given thread.
+  Called every second (100 timer ticks) */
 static void
 update_recent_cpu(struct thread *t, void *x UNUSED) {
   t->recent_cpu = FP_ADD_INT (FP_MULTIPLY (FP_DIVIDE (FP_MULT_INT (load_avg,2),

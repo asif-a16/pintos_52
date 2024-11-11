@@ -7,7 +7,6 @@
 #define Q 14
 #define F (1 << Q)
 
-
 #define INT_TO_FP(n) ((n) * F)
 #define FP_TO_INT(pq) ((pq) / F)
 #define FP_ADD(x, y) ((x) + (y))               
@@ -22,6 +21,3 @@
 #define FP_DIVIDE_INT(x, n) ((x) / (n))
 
 #endif
-
-/* n is integer. x,y,pq are fixed-point numbers */
-

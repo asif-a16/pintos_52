@@ -8,6 +8,7 @@
 #include "threads/vaddr.h"
 #include "devices/shutdown.h"
 #include "devices/input.h"
+#include "process.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
@@ -64,6 +65,7 @@ static void close (int fd);
 
 static bool is_valid_user_string(const char *uaddr, int max);
 static bool is_valid_user_buffer(void *uaddr, int num_elements, int element_size);
+static void fd_entry_cleanup(struct hash_elem *e, void *aux UNUSED);
 
 static syscall_func syscall_table[] = {
   halt_handler,
@@ -117,12 +119,6 @@ halt(void)
   shutdown_power_off();
 }
 
-/* Freeing function for each file descriptor entry */
-static void free_fd_entry(struct hash_elem *e, void *aux UNUSED) {
-  struct file *f = hash_entry(e, struct file, hash_elem);
-  file_close(f);
-}
-
 static void
 exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
 {
@@ -149,7 +145,7 @@ exit(int status)
     lock_release (&pcr->lock);
   }
 
-  hash_destroy (&cur->fd_hashmap, free_fd_entry);
+  hash_destroy (&cur->fd_hashmap, fd_entry_cleanup);
   thread_exit ();
 }
 
@@ -486,4 +482,10 @@ is_valid_user_buffer(void *uaddr, int num_elements, int element_size)
 
   /* Check the end of the buffer. */
   return is_user_address_mapped(end_addr);
+}
+
+/* Cleanup function for each file descriptor entry */
+static void fd_entry_cleanup(struct hash_elem *e, void *aux UNUSED) {
+  struct file *f = hash_entry(e, struct file, hash_elem);
+  file_close(f);
 }
