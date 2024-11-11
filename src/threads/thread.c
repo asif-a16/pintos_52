@@ -521,12 +521,12 @@ thread_yield (void)
 
   old_level = intr_disable ();
   if (cur != idle_thread)
-    {
-      if (thread_mlfqs)
-        list_push_back (&bsd_ready_threads[cur->priority], &cur->elem);
-      else
-        list_push_back (&ready_list, &cur->elem);
-    }
+  {
+    if (thread_mlfqs)
+      list_push_back (&bsd_ready_threads[cur->priority], &cur->elem);
+    else
+      list_push_back (&ready_list, &cur->elem);
+  }
   cur->status = THREAD_READY;
   schedule ();
   intr_set_level (old_level);
@@ -543,10 +543,10 @@ thread_foreach (thread_action_func *func, void *aux)
 
   for (e = list_begin (&all_list); e != list_end (&all_list);
        e = list_next (e))
-    {
-      struct thread *t = list_entry (e, struct thread, allelem);
-      func (t, aux);
-    }
+  {
+    struct thread *t = list_entry (e, struct thread, allelem);
+    func (t, aux);
+  }
 }
 
 /* A comparator function which compares threads by
@@ -598,6 +598,7 @@ thread_set_priority (int new_priority)
   enum intr_level old_level = intr_disable ();
   thread_current ()->priority = new_priority;
   intr_set_level (old_level);
+
   if(thread_get_priority () <= highest_ready_priority ())
     thread_yield();
 }
@@ -629,7 +630,6 @@ thread_get_defacto_priority (struct thread *t)
 }
 
 /* Sets the current thread's nice value to NICE. */
-
 void
 thread_set_nice (int new_nice) 
 {

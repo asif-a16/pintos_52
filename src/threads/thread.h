@@ -131,27 +131,29 @@ struct thread
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
 
-/* PCR (Parent-Child Relationship): Manages shared data and synchronization 
-   between a parent process and its child. */
-struct pcr
-{
-  tid_t child_tid;          /* Thread ID of the child process. */
-  int child_exit_status;
-  bool is_parent_dead;      /* Indicates if the parent process is dead. */
-  bool is_child_dead;
-  bool is_child_loaded;
-  struct hash_elem elem; 
-  struct semaphore sema;
-  struct lock lock;
-};
+#ifdef USERPROG
+  /* PCR (Parent-Child Relationship): Manages shared data and synchronization 
+    between a parent process and its child. */
+  struct pcr
+  {
+    tid_t child_tid;          /* Thread ID of the child process. */
+    int child_exit_status;
+    bool is_parent_dead;      /* Indicates if the parent process is dead. */
+    bool is_child_dead;
+    bool is_child_loaded;
+    struct hash_elem elem; 
+    struct semaphore sema;
+    struct lock lock;
+  };
 
-struct pcr *pcr_init (tid_t);
-struct pcr *get_relation (tid_t, struct hash *);
-unsigned pcr_hash (const struct hash_elem *e, void *aux UNUSED);
-bool pcr_hash_cmp (const struct hash_elem *a,
- const struct hash_elem *b,
- void *aux UNUSED);
-void free_pcr (struct hash_elem *, void * UNUSED);
+  struct pcr *pcr_init (tid_t);
+  struct pcr *get_relation (tid_t, struct hash *);
+  unsigned pcr_hash (const struct hash_elem *e, void *aux UNUSED);
+  bool pcr_hash_cmp (const struct hash_elem *a,
+  const struct hash_elem *b,
+  void *aux UNUSED);
+  void free_pcr (struct hash_elem *, void * UNUSED);
+#endif
 
 void thread_init (void);
 void thread_start (void);
