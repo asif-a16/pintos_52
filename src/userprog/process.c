@@ -193,8 +193,12 @@ process_wait (tid_t child_tid)
   return child_exit_status;
 }
 
-  sema_down (&child_pcr->sema);
-  hash_delete (&cur->children_pcrs, &child_pcr->elem);
+/* Retrieves the file corresponding to a file descriptor `fd`.
+   Returns a pointer to the file if found,
+   or NULL if the file descriptor is invalid. */
+struct file *process_get_file(int fd)
+{
+  struct thread *cur = thread_current();
 
   struct file f_temp;
   f_temp.fd = fd;  // Temporary structure for lookup
