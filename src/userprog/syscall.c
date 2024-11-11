@@ -1,6 +1,3 @@
-#include "filesys/file.h"
-#include "filesys/filesys.h"
-#include "userprog/process.h"
 #include "userprog/syscall.h"
 #include "userprog/pagedir.h"
 #include <stdio.h>
