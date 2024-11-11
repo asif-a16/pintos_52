@@ -17,11 +17,14 @@
 #include "threads/palloc.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
+#include "threads/malloc.h"
+#include "userprog/syscall.h"
 
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
 #define NULL_SENTINEL 0
-#define RETURN_ADDRESS 0
+#define FAKE_RETURN_ADDRESS 0
+#define MAX_ARGS 128
 
 #define PUSH_WORD(ESP, VALUE, TYPE) { \
         ESP -= WORD_SIZE; *(TYPE *) ESP = (TYPE) VALUE; }
@@ -47,26 +50,27 @@ process_execute (const char *file_name)
   if (fn_copy == NULL)
     return TID_ERROR;
   strlcpy (fn_copy, file_name, PGSIZE);
-  strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
 
+  strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
   strtok_r (fn, " ", &save_ptr);
+
   /* Create a new thread with fn (the first argument) as it's name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
-  else
-  {
-    struct parent_child_relation *pcr = get_pcr (tid,
-           &thread_current ()->children_pcrs);
+  else {
+    struct thread *cur = thread_current ();
+    struct pcr *pcr = get_relation (tid, &cur->child_pcrs); 
+
     sema_down (&pcr->sema);
-    if (!pcr->child_is_loaded)
-    tid = TID_ERROR;
+    if (!pcr->is_child_loaded)
+      tid = TID_ERROR;
   }
+
   return tid;
 }
 
-/* A thread function that loads a user process and starts it
-   running. */
+/* A thread function that loads a user process and starts it running. */
 static void
 start_process (void *file_name_)
 {
@@ -80,27 +84,52 @@ start_process (void *file_name_)
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
   success = load (thread_name (), &if_.eip, &if_.esp);
-  int arg_count = 0, argv_bytes = 0;  // Number of args and padding
+  int argc = 0, argv_bytes = 0;  // Number of args and padding
   char *esp_copy = if_.esp;           // Creates a copy of the pointer
 
   struct thread *cur = thread_current ();
-  lock_acquire (&cur->parent_pcr->lock);
-  cur->parent_pcr->child_is_loaded = success;
-  lock_release (&cur->parent_pcr->lock);
-  sema_up (&cur->parent_pcr->sema);
+  if (cur->parent_pcr != NULL)
+  {
+    lock_acquire (&cur->parent_pcr->lock);
+    cur->parent_pcr->is_child_loaded = success;
+    lock_release (&cur->parent_pcr->lock);
+    sema_up (&cur->parent_pcr->sema);
+  }
+
+  /* Exit if loading failed or file_name exceeds page size. */
+  if (!success || strlen (file_name) > PGSIZE)
+    goto exit;
 
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
+
   while (arg)
     {
+      /* Check if argument overflow */
+      if (argc > MAX_ARGS)
+        goto exit;
+
       int arg_size = strlen(arg) + 1;
       esp_copy -= arg_size;
       strlcpy (esp_copy, arg, arg_size);
-      arg_count++;
+      argc++;
       argv_bytes += arg_size;
 
       arg = strtok_r (NULL, " ", &save_ptr);
     }
+
+  /* Calculate remaining stack size */
+  int remaining_stack_size = 
+                            sizeof(void *)          /* Fake return address */
+                          + sizeof(int)             /* argc */
+                          + sizeof(char **)         /* argv */
+                          + (sizeof(char *) * argc) /* Argument ptrs */
+                          + sizeof(char *);         /* Null sentinel */
+
+  /* Check for overflow */
+  int total_size = argv_bytes + remaining_stack_size;
+  if (total_size < argv_bytes || total_size > PGSIZE)
+    goto exit;
 
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
 
@@ -110,14 +139,14 @@ start_process (void *file_name_)
   PUSH_WORD (esp_copy, NULL_SENTINEL, char);
 
   while (esp_pusher != PHYS_BASE)
-    {
-      PUSH_WORD (esp_copy, esp_pusher, char *);
-      esp_pusher += strlen (esp_pusher) + 1;
-    }
+  {
+    PUSH_WORD (esp_copy, esp_pusher, char *);
+    esp_pusher += strlen (esp_pusher) + 1;
+  }
 
   PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
-  PUSH_WORD (esp_copy, arg_count, int);
-  PUSH_WORD (esp_copy, RETURN_ADDRESS, void *);
+  PUSH_WORD (esp_copy, argc, int);
+  PUSH_WORD (esp_copy, FAKE_RETURN_ADDRESS, void *);
 
   if_.esp = esp_copy;
 
@@ -151,16 +180,34 @@ int
 process_wait (tid_t child_tid)
 {
   struct thread *cur = thread_current ();
-  struct parent_child_relation *child_pcr = get_pcr (child_tid,
-                                                     &cur->children_pcrs);
+  struct pcr *child_pcr = get_relation (child_tid, &cur->child_pcrs);
+  if (child_pcr == NULL)
+    return -1;
 
   sema_down (&child_pcr->sema);
-  hash_delete (&cur->children_pcrs, &child_pcr->elem);
+  hash_delete (&cur->child_pcrs, &child_pcr->elem);
 
-  int child_status = child_pcr->child_status;
+  int child_exit_status = child_pcr->child_exit_status;
   free(child_pcr);
 
-  return child_status;
+  return child_exit_status;
+}
+
+/* Retrieves the file corresponding to a file descriptor `fd`.
+   Returns a pointer to the file if found,
+   or NULL if the file descriptor is invalid. */
+struct file *process_get_file(int fd)
+{
+  struct thread *cur = thread_current();
+
+  struct file f_temp;
+  f_temp.fd = fd;  // Temporary structure for lookup
+  struct hash_elem *e = hash_find(&cur->fd_hashmap, &f_temp.hash_elem);
+
+  if (e == NULL)
+    return NULL;  // Invalid file descriptor
+  
+  return hash_entry(e, struct file, hash_elem); // Return requested file
 }
 
 /* Free the current process's resources. */
@@ -174,32 +221,33 @@ process_exit (void)
      to the kernel-only page directory. */
   pd = cur->pagedir;
   if (pd != NULL) 
-    {
-      /* Correct ordering here is crucial.  We must set
-         cur->pagedir to NULL before switching page directories,
-         so that a timer interrupt can't switch back to the
-         process page directory.  We must activate the base page
-         directory before destroying the process's page
-         directory, or our active page directory will be one
-         that's been freed (and cleared). */
-      cur->pagedir = NULL;
-      pagedir_activate (NULL);
-      pagedir_destroy (pd);
-    }
+  {
+    /* Correct ordering here is crucial.  We must set
+        cur->pagedir to NULL before switching page directories,
+        so that a timer interrupt can't switch back to the
+        process page directory.  We must activate the base page
+        directory before destroying the process's page
+        directory, or our active page directory will be one
+        that's been freed (and cleared). */
+    cur->pagedir = NULL;
+    pagedir_activate (NULL);
+    pagedir_destroy (pd);
+  }
 
-  hash_destroy (&cur->children_pcrs, free_pcr);
+  hash_destroy (&cur->child_pcrs, free_pcr);
   lock_acquire (&cur->parent_pcr->lock);
   sema_up (&cur->parent_pcr->sema);
-  if (cur->parent_pcr->parent_is_dead)
-    {
-      lock_release (&cur->parent_pcr->lock);
-      free (cur->parent_pcr);
-    }
-  else
-    {
-      cur->parent_pcr->child_is_dead = true;
-      lock_release (&cur->parent_pcr->lock);
-    }
+
+  if (cur->parent_pcr->is_parent_dead)
+  {
+    lock_release (&cur->parent_pcr->lock);
+    free (cur->parent_pcr);
+  } else {
+    cur->parent_pcr->is_child_dead = true;
+    lock_release (&cur->parent_pcr->lock);
+  }
+
+  file_close(cur->loaded_exe);  
 }
 
 /* Sets up the CPU for running user code in the current
@@ -305,15 +353,19 @@ load (const char *file_name, void (**eip) (void), void **esp)
   t->pagedir = pagedir_create ();
   if (t->pagedir == NULL) 
     goto done;
+    
   process_activate ();
 
   /* Open executable file. */
   file = filesys_open (file_name);
   if (file == NULL) 
-    {
-      printf ("load: %s: open failed\n", file_name);
-      goto done; 
-    }
+  {
+    printf ("load: %s: open failed\n", file_name);
+    goto done; 
+  }
+
+  file_deny_write (file);
+  t->loaded_exe = file;
 
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
@@ -398,7 +450,6 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
-  file_close (file);
   return success;
 }
 
@@ -537,7 +588,7 @@ setup_stack (void **esp)
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
       if (success)
-        *esp = PHYS_BASE - 12;
+        *esp = PHYS_BASE;
       else
         palloc_free_page (kpage);
     }
@@ -573,7 +624,6 @@ static int get_user (const uint8_t *uaddr) {
     : "=&a" (result) : "m" (*uaddr));
    return result; 
 } 
-
 
 /* Writes BYTE to user address UDST. 
 UDST must be below PHYS_BASE. 

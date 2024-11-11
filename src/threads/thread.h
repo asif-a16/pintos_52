@@ -33,18 +33,6 @@ typedef int tid_t;
 
 #define RCPU_DEFAULT 0                  /* Default Recent CPU. */
 
-struct parent_child_relation            /* Struct for parent-child relation. */
-  {
-    tid_t child_id;                     /* Child thread's identifier. */
-    int child_status;                   /* Child thread's exit status. */
-    bool parent_is_dead;                /* Parent thread's dead status. */
-    bool child_is_dead;                 /* Child thread's dead status. */
-    bool child_is_loaded;               /* Child thread's loaded status. */
-    struct hash_elem elem;              /* Hash elem for the relation. */
-    struct semaphore sema;              /* Sema used to wait for child. */
-    struct lock lock;                   /* Parent-child's relation lock. */
-  };
-
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The
@@ -112,21 +100,27 @@ struct thread
     int recent_cpu;                     /* Recent CPU*/
     struct list_elem allelem;           /* List element for all threads list. */
     int64_t sleep_ticks;                /* Tick which thread should wake on. */
-	struct list locks;                  /* Locks that are held by the thread. */
+	  struct list locks;                  /* Locks that are held by the thread. */
 
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
 
-    /* Additional properties for Advanced Scheduler. */
-    int nice;
+    int nice;        /* Additional properties for Advanced Scheduler. */
+    int exit_status; /* Additional properties for User Programs. */
 
   #ifdef USERPROG
     /* Owned by userprog/process.c. */
-    uint32_t *pagedir;                  /* Page directory. */
+    struct hash fd_hashmap;   /* Hashmap for file descriptors */
+    int fd_next;              /* Next available file descriptor, starts at 2 */
+    
+    struct pcr *parent_pcr;   /* Pointer to parent pcr */
+    struct hash child_pcrs;   /* Stores PCRs to children */
 
-    struct parent_child_relation *parent_pcr;
-                                        /* Pointer to parent's PCR. */
-    struct hash children_pcrs;          /* Stores PCRs for children. */
+    /* Pointer to file structure for the executable associated with this thread.
+    Ensures the executable remains open while the program is running. */
+    struct file *loaded_exe;
+
+    uint32_t *pagedir;        /* Page directory. */
   #endif
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
@@ -137,13 +131,29 @@ struct thread
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
 
-/* Parent-child relation functions */
-struct parent_child_relation *pcr_init (tid_t);
-struct parent_child_relation *get_pcr (tid_t, struct hash *);
-unsigned pcr_hash (const struct hash_elem *e, void *);
-bool pcr_hash_cmp (const struct hash_elem *a, const struct hash_elem *b,
-                   void *);
-void free_pcr (struct hash_elem *, void * UNUSED);
+#ifdef USERPROG
+  /* PCR (Parent-Child Relationship): Manages shared data and synchronization 
+    between a parent process and its child. */
+  struct pcr
+  {
+    tid_t child_tid;          /* Thread ID of the child process. */
+    int child_exit_status;
+    bool is_parent_dead;      /* Indicates if the parent process is dead. */
+    bool is_child_dead;
+    bool is_child_loaded;
+    struct hash_elem elem; 
+    struct semaphore sema;
+    struct lock lock;
+  };
+
+  struct pcr *pcr_init (tid_t);
+  struct pcr *get_relation (tid_t, struct hash *);
+  unsigned pcr_hash (const struct hash_elem *e, void *aux UNUSED);
+  bool pcr_hash_cmp (const struct hash_elem *a,
+  const struct hash_elem *b,
+  void *aux UNUSED);
+  void free_pcr (struct hash_elem *, void * UNUSED);
+#endif
 
 void thread_init (void);
 void thread_start (void);
