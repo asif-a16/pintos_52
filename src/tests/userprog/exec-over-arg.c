@@ -4,7 +4,7 @@
    
    In the latter case, only the first 1013 characters of the first argument will be printed, due to size limitations on the output buffer used by the msg function.
    This behaviour is, however, entirely optional (even in Task 3).
-   */
+*/
 
 #include <syscall.h>
 #include "tests/lib.h"
