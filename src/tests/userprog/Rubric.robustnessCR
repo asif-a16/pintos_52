@@ -1,9 +1,8 @@
-Full robustness of argument passing code:
+Full robustness of argument passing and syscall handling code:
 - Test user stack overflow robustness of "exec" system calls.
 5	exec-over-arg
 5	exec-over-args
 
-Full robustess of syscall handling code:
-- Test syscall buffer validity checks.
+- Test syscall user provided buffer validity checks.
 5	read-bad-buf
 5	write-bad-buf
