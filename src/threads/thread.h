@@ -136,14 +136,16 @@ extern bool thread_mlfqs;
     between a parent process and its child. */
   struct pcr
   {
-    tid_t child_tid;          /* Thread ID of the child process. */
-    int child_exit_status;
-    bool is_parent_dead;      /* Indicates if the parent process is dead. */
-    bool is_child_dead;
-    bool is_child_loaded;
-    struct hash_elem elem; 
-    struct semaphore sema;
-    struct lock lock;
+    tid_t child_tid;        /* Thread ID of the child process. */
+    int child_exit_status;  /* Used to track the exit status of the child. */
+    bool is_parent_dead;    /* Indicates if the parent process is dead. */
+    bool is_child_dead;     /* Flag indicating if the child is dead or not. */
+    bool is_child_loaded;   /* Flag indicating if the child is loaded or not. */
+    struct hash_elem elem;  /* Hash elem used to put pcrs in hashmaps. */
+    struct semaphore sema;  /* Sema used to ensure the child thread gets to 
+                               execute before the parent thread can terminate.*/
+    struct lock lock;       /* Lock used to prevent race conditions when
+                               editing the pcr. */
   };
 
   struct pcr *pcr_init (tid_t);
