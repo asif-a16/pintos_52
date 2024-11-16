@@ -53,17 +53,19 @@ process_execute (const char *file_name)
   strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
   strtok_r (fn, " ", &save_ptr);
 
-  /* Create a new thread with fn (the first argument) as it's name. */
+  /* Create a new thread with fn (the first argument) as its name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
   if (tid == TID_ERROR)
     palloc_free_page (fn_copy);
   else {
+    /* Set up parent child relationship */
     struct thread *cur = thread_current ();
     struct pcr *pcr = get_relation (tid, &cur->child_pcrs); 
 
     sema_down (&pcr->sema);
-    if (!pcr->is_child_loaded)
+    if (!pcr->is_child_loaded) {
       tid = TID_ERROR;
+    }
   }
 
   return tid;
@@ -84,7 +86,11 @@ start_process (void *file_name_)
   if_.eflags = FLAG_IF | FLAG_MBS;
   success = load (thread_name (), &if_.eip, &if_.esp);
   int argc = 0, argv_bytes = 0;  // Number of args and padding
-  char *esp_copy = if_.esp;           // Creates a copy of the pointer
+  char *esp_copy = if_.esp;      // Creates a copy of the pointer
+
+  /* Exit if loading failed or file_name exceeds page size. */
+  if (!success || strlen (file_name) > PGSIZE)
+    goto exit;
 
   struct thread *cur = thread_current ();
   if (cur->parent_pcr != NULL)
@@ -94,10 +100,6 @@ start_process (void *file_name_)
     lock_release (&cur->parent_pcr->lock);
     sema_up (&cur->parent_pcr->sema);
   }
-
-  /* Exit if loading failed or file_name exceeds page size. */
-  if (!success || strlen (file_name) > PGSIZE)
-    goto exit;
 
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
@@ -127,7 +129,7 @@ start_process (void *file_name_)
 
   /* Check for overflow */
   int total_size = argv_bytes + remaining_stack_size;
-  if (total_size < argv_bytes || total_size > PGSIZE)
+  if (total_size > PGSIZE)
     goto exit;
 
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing

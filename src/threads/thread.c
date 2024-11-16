@@ -33,8 +33,8 @@
 #ifdef USERPROG
   static unsigned fd_hash (const struct hash_elem *e, void *aux UNUSED);
   static bool fd_hash_compare (const struct hash_elem *a,
-  const struct hash_elem *b,
-  void *aux UNUSED);
+                               const struct hash_elem *b, 
+                               void *aux UNUSED);
 #endif
 
 /* List of processes in THREAD_READY state, that is, processes
@@ -123,6 +123,7 @@ get_relation (tid_t child_tid, struct hash *children)
 {
  struct pcr pcr_temp;
  pcr_temp.child_tid = child_tid; // Temporary structure for lookup
+ 
  struct hash_elem *pcr_elem = hash_find (children, &pcr_temp.elem);
 
  if (pcr_elem == NULL)
