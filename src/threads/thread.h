@@ -148,6 +148,13 @@ extern bool thread_mlfqs;
                                editing the pcr. */
   };
 
+  /* File descriptor entry (fde) for managing open files in a process */
+  struct fde {
+    int fd;                   // Unique file descriptor for this process
+    struct file *file;        // Pointer to the (shared) file structure
+    struct hash_elem elem;    // Hash table element for fd_hashmap
+  };
+
   struct pcr *pcr_init (tid_t);
   struct pcr *get_relation (tid_t, struct hash *);
   unsigned pcr_hash (const struct hash_elem *e, void *aux UNUSED);

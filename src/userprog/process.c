@@ -194,22 +194,25 @@ process_wait (tid_t child_tid)
   return child_exit_status;
 }
 
-/* Retrieves the file corresponding to a file descriptor `fd`.
+/* Retrieves the file corresponding to a file descriptor
    Returns a pointer to the file if found,
    or NULL if the file descriptor is invalid. */
 struct file *process_get_file(int fd)
 {
   struct thread *cur = thread_current();
 
-  struct file f_temp;
-  f_temp.fd = fd;  // Temporary structure for lookup
-  struct hash_elem *e = hash_find(&cur->fd_hashmap, &f_temp.hash_elem);
+  struct fde fde_temp; /* Temporary structure for lookup. */
+  fde_temp.fd = fd;
+
+  struct hash_elem *e = hash_find(&cur->fd_hashmap, &fde_temp.elem);
 
   if (e == NULL)
     return NULL;  // Invalid file descriptor
-  
-  return hash_entry(e, struct file, hash_elem); // Return requested file
+
+  struct fde *fde = hash_entry(e, struct fde, elem);
+  return fde->file;
 }
+
 
 /* Free the current process's resources. */
 void

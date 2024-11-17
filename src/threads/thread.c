@@ -898,9 +898,8 @@ uint32_t thread_stack_ofs = offsetof (struct thread, stack);
 static unsigned
 fd_hash (const struct hash_elem *e, void *aux UNUSED)
 {
- struct file *f = hash_entry (e, struct file, hash_elem);
-
- return hash_int (f->fd);
+  struct fde *fde = hash_entry(e, struct fde, elem);
+  return hash_int(fde->fd);
 }
 
 static bool
@@ -908,9 +907,9 @@ fd_hash_compare (const struct hash_elem *a,
                  const struct hash_elem *b,
                  void *aux UNUSED)
 {
- struct file *fst = hash_entry (a, struct file, hash_elem);
- struct file *snd = hash_entry (b, struct file, hash_elem);
+  struct fde *fst = hash_entry(a, struct fde, elem);
+  struct fde *snd = hash_entry(b, struct fde, elem);
 
- return fst->fd < snd->fd;
+  return fst->fd < snd->fd;
 }
 #endif

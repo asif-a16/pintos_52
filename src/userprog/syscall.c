@@ -248,13 +248,20 @@ open (const char *file)
   if (f == NULL)
     return CODE_ERROR;
 
-  struct thread *cur = thread_current();
-  f->fd = cur->fd_next++;
+  struct fde *fde = malloc(sizeof(struct fde));
+  if (fde == NULL) {
+    file_close(f);
+    return CODE_ERROR;
+  }
 
-  if (hash_insert(&cur->fd_hashmap, &f->hash_elem) == NULL)
-    return f->fd;
-  
-  NOT_REACHED();
+  struct thread *cur = thread_current();
+  fde->fd = cur->fd_next++;
+  fde->file = f;
+
+  if (hash_insert(&cur->fd_hashmap, &fde->elem) != NULL)
+    NOT_REACHED();
+
+  return fde->fd;
 }
 
 static void
@@ -419,13 +426,21 @@ close (int fd)
   if (fd <= 1) 
     exit(CODE_ERROR);
 
-  struct file *f = process_get_file(fd);
-  if (f == NULL)
-    exit(CODE_ERROR);
-
   struct thread *cur = thread_current();
-  hash_delete(&cur->fd_hashmap, &f->hash_elem);
-  file_close(f);
+  
+  struct fde fde_temp;
+  fde_temp.fd = fd;
+  struct hash_elem *e = hash_find(&cur->fd_hashmap, &fde_temp.elem);
+
+  if (e == NULL)
+    exit(CODE_ERROR);  // Invalid file descriptor.
+
+  /* Remove the fde from the hash table and free its memory. */
+  struct fde *fde = hash_entry(e, struct fde, elem);
+  hash_delete(&cur->fd_hashmap, &fde->elem);
+
+  file_close(fde->file); 
+  free(fde);
 }
 
 /* Verifies that a user address is non-NULL, within user space, and mapped
@@ -482,6 +497,7 @@ is_valid_user_buffer(void *uaddr, int num_elements, int element_size)
 
 /* Cleanup function for each file descriptor entry */
 static void fd_entry_cleanup(struct hash_elem *e, void *aux UNUSED) {
-  struct file *f = hash_entry(e, struct file, hash_elem);
-  file_close(f);
+  struct fde *fde = hash_entry(e, struct fde, elem);
+  file_close(fde->file);
+  free(fde);
 }
