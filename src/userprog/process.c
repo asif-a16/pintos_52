@@ -173,10 +173,7 @@ start_process (void *file_name_)
  * returns -1.  
  * If TID is invalid or if it was not a child of the calling process, or if 
  * process_wait() has already been successfully called for the given TID, 
- * returns -1 immediately, without waiting.
- * 
- * This function will be implemented in task 2.
- * For now, it does nothing. */
+ * returns -1 immediately, without waiting. */
 int
 process_wait (tid_t child_tid)
 {
@@ -185,9 +182,11 @@ process_wait (tid_t child_tid)
   if (child_pcr == NULL)
     return -1;
 
-  sema_down (&child_pcr->sema);
+  sema_down (&child_pcr->sema); /* Blocks parent until child exits */
   hash_delete (&cur->child_pcrs, &child_pcr->elem);
 
+  /* No race condition here as child will no longer edit child_exit_status
+     after child_exit is called. */ 
   int child_exit_status = child_pcr->child_exit_status;
   free(child_pcr);
 
@@ -227,12 +226,12 @@ process_exit (void)
   if (pd != NULL) 
   {
     /* Correct ordering here is crucial.  We must set
-        cur->pagedir to NULL before switching page directories,
-        so that a timer interrupt can't switch back to the
-        process page directory.  We must activate the base page
-        directory before destroying the process's page
-        directory, or our active page directory will be one
-        that's been freed (and cleared). */
+       cur->pagedir to NULL before switching page directories,
+       so that a timer interrupt can't switch back to the
+       process page directory.  We must activate the base page
+       directory before destroying the process's page
+       directory, or our active page directory will be one
+       that's been freed (and cleared). */
     cur->pagedir = NULL;
     pagedir_activate (NULL);
     pagedir_destroy (pd);
