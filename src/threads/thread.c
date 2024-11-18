@@ -33,8 +33,7 @@
 #ifdef USERPROG
   static unsigned fd_hash (const struct hash_elem *e, void *aux UNUSED);
   static bool fd_hash_compare (const struct hash_elem *a,
-                               const struct hash_elem *b, 
-                               void *aux UNUSED);
+                               const struct hash_elem *b, void *aux UNUSED);
 #endif
 
 /* List of processes in THREAD_READY state, that is, processes
@@ -144,8 +143,7 @@ pcr_hash (const struct hash_elem *e, void *aux UNUSED)
 /* Compares two pcr elements based on child TID for ordering in hash table. */
 bool
 pcr_hash_cmp (const struct hash_elem *a,
- const struct hash_elem *b,
- void *aux UNUSED)
+              const struct hash_elem *b, void *aux UNUSED)
 {
  struct pcr *fst = hash_entry (a, struct pcr, elem);
  struct pcr *snd = hash_entry (b, struct pcr, elem);
@@ -910,8 +908,7 @@ fd_hash (const struct hash_elem *e, void *aux UNUSED)
 
 static bool
 fd_hash_compare (const struct hash_elem *a,
-                 const struct hash_elem *b,
-                 void *aux UNUSED)
+                 const struct hash_elem *b, void *aux UNUSED)
 {
   struct fde *fst = hash_entry(a, struct fde, elem);
   struct fde *snd = hash_entry(b, struct fde, elem);
