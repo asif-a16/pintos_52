@@ -9,6 +9,7 @@
 #include "devices/shutdown.h"
 #include "devices/input.h"
 #include "process.h"
+#include "threads/malloc.h"
 #include "filesys/filesys.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
