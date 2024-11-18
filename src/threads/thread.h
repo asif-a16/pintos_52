@@ -106,7 +106,6 @@ struct thread
     struct list_elem elem;              /* List element. */
 
     int nice;        /* Additional properties for Advanced Scheduler. */
-    int exit_status; /* Additional properties for User Programs. */
 
   #ifdef USERPROG
     /* Owned by userprog/process.c. */

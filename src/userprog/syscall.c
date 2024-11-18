@@ -31,8 +31,8 @@
 // Extracts a value from the stack at offset and casts it to the specified type.
 #define STACK_ARG(TYPE, OFFSET) (*(TYPE *)(stack_pointer + (OFFSET)))
 
-static struct lock fs_global_lock;
-typedef tid_t pid_t;
+static struct lock fs_global_lock; /* Lock for accessing filesys code */
+typedef tid_t pid_t;               /* Mapping between tid_t and pid_t */
 
 static void syscall_handler (struct intr_frame *);
 typedef void (*syscall_func)(struct intr_frame *f, uint32_t *stack_pointer);
@@ -279,9 +279,7 @@ filesize (int fd)
   if (f == NULL)
     return CODE_ERROR;
 
-  lock_acquire(&fs_global_lock);
   int file_len = file_length(f);
-  lock_release(&fs_global_lock);
 
   return file_len;
 }
@@ -319,9 +317,7 @@ read (int fd, void *buffer, unsigned size)
   if (f == NULL)
     return CODE_ERROR;
 
-  lock_acquire(&fs_global_lock);
   int bytes_read = file_read(f, buffer, size);
-  lock_release(&fs_global_lock);
 
   return bytes_read;
 }
@@ -355,9 +351,7 @@ write(int fd, const void *buffer, unsigned size)
   if (file == NULL)
     return CODE_ERROR;
 
-  lock_acquire(&fs_global_lock);
   int bytes_written = file_write(file, buffer, size);
-  lock_release(&fs_global_lock);
   
   return bytes_written;
 }
@@ -405,9 +399,7 @@ tell (int fd)
   if (f == NULL)
     return CODE_ERROR;
 
-  lock_acquire(&fs_global_lock);
   unsigned position = file_tell(f);
-  lock_release(&fs_global_lock);
 
   return position;
 }
