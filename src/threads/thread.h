@@ -156,10 +156,9 @@ extern bool thread_mlfqs;
 
   struct pcr *pcr_init (tid_t);
   struct pcr *get_relation (tid_t, struct hash *);
-  unsigned pcr_hash (const struct hash_elem *e, void *aux UNUSED);
-  bool pcr_hash_cmp (const struct hash_elem *a,
-  const struct hash_elem *b,
-  void *aux UNUSED);
+  unsigned pcr_hash (const struct hash_elem *, void * UNUSED);
+  bool pcr_hash_cmp (const struct hash_elem *,
+                     const struct hash_elem *, void * UNUSED);
   void free_pcr (struct hash_elem *, void * UNUSED);
 #endif
 
