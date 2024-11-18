@@ -97,6 +97,7 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
+#ifdef USERPROG
 /* Allocates and initializes a new pcr for the given child TID.
    Returns a pointer to the pcr, or NULL if allocation fails. */
 struct pcr *
@@ -170,6 +171,8 @@ free_pcr (struct hash_elem *e, void *aux UNUSED)
   if (should_free)
     free (pcr);
 }
+
+#endif
 
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
@@ -761,8 +764,11 @@ init_thread (struct thread *t, const char *name, int priority,
   t->magic = THREAD_MAGIC;
   t->nice = nice;
   t->recent_cpu = recent_cpu;
-  t->fd_next = FD_INITIAL;
   list_init (&t->locks);
+
+  #ifdef USERPROG
+  t->fd_next = FD_INITIAL;
+  #endif
 
   old_level = intr_disable ();
   list_push_back (&all_list, &t->allelem);
