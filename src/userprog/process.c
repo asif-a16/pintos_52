@@ -25,6 +25,7 @@
 #define NULL_SENTINEL 0
 #define FAKE_RETURN_ADDRESS 0
 #define MAX_ARGS 128
+#define NULL_TERMINATOR_SIZE 1
 
 #define PUSH_WORD(ESP, VALUE, TYPE) { \
         ESP -= WORD_SIZE; *(TYPE *) ESP = (TYPE) VALUE; }
@@ -85,12 +86,13 @@ start_process (void *file_name_)
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
   success = load (thread_name (), &if_.eip, &if_.esp);
-  int argc = 0, argv_bytes = 0;  // Number of args and padding
-  char *esp_copy = if_.esp;      // Creates a copy of the pointer
 
   /* Exit if loading failed or file_name exceeds page size. */
   if (!success || strlen (file_name) > PGSIZE)
     goto exit;
+
+  int argc = 0, argv_bytes = 0;  // Number of args and padding
+  char *esp_copy = if_.esp;      // Creates a copy of the pointer
 
   struct thread *cur = thread_current ();
   if (cur->parent_pcr != NULL)
@@ -104,16 +106,19 @@ start_process (void *file_name_)
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
 
+  /* Push arguments onto the stack in reverse order, ensuring alignment and 
+     tracking the argument count (argc) and total size (argv_bytes). */
   while (arg)
     {
+      int arg_size = strlen(arg) + NULL_TERMINATOR_SIZE;
+      esp_copy -= arg_size;
+      strlcpy (esp_copy, arg, arg_size);
+      argc++;
+
       /* Check if argument overflow */
       if (argc > MAX_ARGS)
         goto exit;
 
-      int arg_size = strlen(arg) + 1;
-      esp_copy -= arg_size;
-      strlcpy (esp_copy, arg, arg_size);
-      argc++;
       argv_bytes += arg_size;
 
       arg = strtok_r (NULL, " ", &save_ptr);
@@ -134,21 +139,26 @@ start_process (void *file_name_)
 
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
 
+  /* Align the stack pointer to a word boundary by adding padding. */
   int word_align_size = (WORD_SIZE - argv_bytes % WORD_SIZE) % WORD_SIZE;
   esp_copy -= word_align_size;
 
   PUSH_WORD (esp_copy, NULL_SENTINEL, char);
 
+  /* Push the addresses of each argument onto the stack in the correct order. */
   while (esp_pusher != PHYS_BASE)
   {
     PUSH_WORD (esp_copy, esp_pusher, char *);
     esp_pusher += strlen (esp_pusher) + 1;
   }
 
+  /* Push the address for argv, the argument count, and a 
+     fake return address onto the stack in that order. */
   PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
   PUSH_WORD (esp_copy, argc, int);
   PUSH_WORD (esp_copy, FAKE_RETURN_ADDRESS, void *);
 
+  /* Set the stack pointer to the final position after all pushes. */
   if_.esp = esp_copy;
 
   /* If load failed, quit. */
