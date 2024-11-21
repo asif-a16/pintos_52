@@ -476,16 +476,21 @@ is_valid_user_string(const char *uaddr, int max)
 
 /* Verifies that a buffer of given size, starting at `uaddr`, lies within
    user space and is mapped in the page directory of the current thread. 
-   Returns true if the start and end buffer is valid, false otherwise.
-   Assumes addresses are contiguous. */
+   Returns true if the entire buffer is valid, false otherwise. */
 static bool 
 is_valid_user_buffer(void *uaddr, int num_elements, int element_size) 
 {
   int buffer_size = num_elements * element_size;
   void *end_addr = uaddr + buffer_size;
 
-  /* Verify the start and end addresses. */
-  return is_user_address_mapped(uaddr) && is_user_address_mapped(end_addr);
+  /* Verify each page boundary within the buffer, starting from uaddr. */
+  for (void *addr = uaddr; addr < end_addr; addr += PGSIZE) {
+    if (!is_user_address_mapped(addr))
+      return false;
+  }
+
+  /* Check the end of the buffer. */
+  return is_user_address_mapped(end_addr);
 }
 
 /* Cleanup function for each file descriptor entry */
