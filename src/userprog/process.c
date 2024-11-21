@@ -260,7 +260,9 @@ process_exit (void)
     lock_release (&cur->parent_pcr->lock);
   }
 
-  file_close(cur->loaded_exe);  
+  lock_acquire(&fs_global_lock);
+  file_close(cur->loaded_exe); 
+  lock_release(&fs_global_lock); 
 }
 
 /* Sets up the CPU for running user code in the current
