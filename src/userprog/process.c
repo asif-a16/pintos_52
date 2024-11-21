@@ -370,7 +370,9 @@ load (const char *file_name, void (**eip) (void), void **esp)
   process_activate ();
 
   /* Open executable file. */
+  lock_acquire(&fs_global_lock);
   file = filesys_open (file_name);
+  lock_release(&fs_global_lock);
   if (file == NULL) 
   {
     printf ("load: %s: open failed\n", file_name);

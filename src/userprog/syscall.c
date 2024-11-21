@@ -32,7 +32,6 @@
 // Extracts a value from the stack at offset and casts it to the specified type.
 #define STACK_ARG(TYPE, OFFSET) (*(TYPE *)(stack_pointer + (OFFSET)))
 
-static struct lock fs_global_lock; /* Lock for accessing filesys code */
 typedef tid_t pid_t;               /* Mapping between tid_t and pid_t */
 
 static void syscall_handler (struct intr_frame *);
