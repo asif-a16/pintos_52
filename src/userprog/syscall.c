@@ -280,7 +280,9 @@ filesize (int fd)
   if (f == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int file_len = file_length(f);
+  lock_release(&fs_global_lock);
 
   return file_len;
 }
@@ -318,7 +320,9 @@ read (int fd, void *buffer, unsigned size)
   if (f == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int bytes_read = file_read(f, buffer, size);
+  lock_release(&fs_global_lock);
 
   return bytes_read;
 }
@@ -352,7 +356,9 @@ write(int fd, const void *buffer, unsigned size)
   if (file == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int bytes_written = file_write(file, buffer, size);
+  lock_release(&fs_global_lock);
   
   return bytes_written;
 }
