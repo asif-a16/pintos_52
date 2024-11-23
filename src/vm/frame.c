@@ -13,8 +13,9 @@ void *
 frame_allocate (void *upage)
 {
   void *kpage = palloc_get_page (PAL_USER | PAL_ZERO);
-  if (kpage == NULL)
+  if (kpage == NULL) {
     return NULL;
+  }
 
   struct ft_elem *f = malloc (sizeof (struct ft_elem));
   f->kpage = kpage;

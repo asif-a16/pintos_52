@@ -74,11 +74,10 @@ sema_down (struct semaphore *sema)
   ASSERT (!intr_context ());
 
   old_level = intr_disable ();
-  while (sema->value == 0)
-    {
-      list_push_back (&sema->waiters, &thread_current ()->elem);
-      thread_block ();
-    }
+  while (sema->value == 0) {
+    list_push_back (&sema->waiters, &thread_current ()->elem);
+    thread_block ();
+  }
   sema->value--;
   intr_set_level (old_level);
 }
@@ -97,13 +96,12 @@ sema_try_down (struct semaphore *sema)
   ASSERT (sema != NULL);
 
   old_level = intr_disable ();
-  if (sema->value > 0) 
-    {
-      sema->value--;
-      success = true; 
-    }
-  else
+  if (sema->value > 0) {
+    sema->value--;
+    success = true; 
+  } else {
     success = false;
+  }
   intr_set_level (old_level);
 
   return success;
@@ -124,42 +122,43 @@ sema_up (struct semaphore *sema)
 
   old_level = intr_disable ();
   struct thread *t = NULL;
-  if (!list_empty (&sema->waiters))
-    {
-      t = sema_highest_priority_thread (sema);
-      list_remove (&t->elem);
-      thread_unblock (t);
-    }
+  if (!list_empty (&sema->waiters)) {
+    t = sema_highest_priority_thread (sema);
+    list_remove (&t->elem);
+    thread_unblock (t);
+  }
   sema->value++;
   intr_set_level (old_level);
 
-  if (t == NULL)
-  return;
+  if (t == NULL) {
+    return;
+  }
 
   int t_priority;
-  if (thread_mlfqs)
-  t_priority = t->priority;
-  else
-    {
-      old_level = intr_disable ();
-      t_priority = thread_get_defacto_priority (t);
-      intr_set_level (old_level);
-    }
-  if (t_priority > thread_get_priority ())
-    {
-      if (intr_context ())
+  if (thread_mlfqs){
+    t_priority = t->priority;
+  } else {
+    old_level = intr_disable ();
+    t_priority = thread_get_defacto_priority (t);
+    intr_set_level (old_level);
+  }
+
+  if (t_priority > thread_get_priority ()) {
+    if (intr_context ()) {
       intr_yield_on_return ();
-      else
+    } else {
       thread_yield ();
     }
+  }
 }
 
 /* Gets the highest (de facto) priority from the threads waiting for a sema */
 int
 sema_get_priority (struct semaphore *sema)
 {
-  if (!list_empty (&sema->waiters))
-  return thread_get_defacto_priority (sema_highest_priority_thread (sema));
+  if (!list_empty (&sema->waiters)) {
+    return thread_get_defacto_priority (sema_highest_priority_thread (sema));
+  }
 
   return -1;
 }
@@ -244,12 +243,11 @@ lock_acquire (struct lock *lock)
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
 
-  if (!thread_mlfqs)
-    {
-      enum intr_level old_level = intr_disable ();
-      list_push_back (&lock->holder->locks, &lock->lock_elem);
-      intr_set_level (old_level);
-    }
+  if (!thread_mlfqs) {
+    enum intr_level old_level = intr_disable ();
+    list_push_back (&lock->holder->locks, &lock->lock_elem);
+    intr_set_level (old_level);
+  }
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -269,16 +267,14 @@ lock_try_acquire (struct lock *lock)
   ASSERT (!lock_held_by_current_thread (lock));
 
   success = sema_try_down (&lock->semaphore);
-  if (success)
-    {
-      lock->holder = thread_current ();
-      if (!thread_mlfqs)
-        {
-          enum intr_level old_level = intr_disable ();
-          list_push_back (&lock->holder->locks, &lock->lock_elem);
-          intr_set_level (old_level);
-        }
+  if (success) {
+    lock->holder = thread_current ();
+    if (!thread_mlfqs) {
+      enum intr_level old_level = intr_disable ();
+      list_push_back (&lock->holder->locks, &lock->lock_elem);
+      intr_set_level (old_level);
     }
+  }
   return success;
 }
 
@@ -295,12 +291,11 @@ lock_release (struct lock *lock)
   ASSERT (lock_held_by_current_thread (lock));
 
   lock->holder = NULL;
-  if (!thread_mlfqs)
-    {
-      enum intr_level old_level = intr_disable ();
-      list_remove (&lock->lock_elem);
-      intr_set_level (old_level);
-    }
+  if (!thread_mlfqs) {
+    enum intr_level old_level = intr_disable ();
+    list_remove (&lock->lock_elem);
+    intr_set_level (old_level);
+  }
   sema_up (&lock->semaphore);
 }
 
@@ -410,8 +405,7 @@ cond_signal (struct condition *cond, struct lock *lock UNUSED)
   ASSERT (!intr_context ());
   ASSERT (lock_held_by_current_thread (lock));
 
-  if (!list_empty (&cond->waiters)) 
-	{
+  if (!list_empty (&cond->waiters)) {
 	  enum intr_level old_level = intr_disable ();
 	  struct list_elem *s_elem = list_max (&cond->waiters, sema_elem_cmp, NULL);
 	  intr_set_level (old_level);
