@@ -32,9 +32,7 @@ frame_hash (const struct hash_elem *e, void *aux UNUSED)
 }
 
 static bool
-frame_cmp (const struct hash_elem *a,
-           const struct hash_elem *b, void *aux UNUSED)
+frame_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
-  return (hash_entry (a, struct ft_elem, table_elem)->kpage < 
-          hash_entry (b, struct ft_elem, table_elem)->kpage);
+  return (hash_entry (a, struct ft_elem, table_elem)->kpage < hash_entry (b, struct ft_elem, table_elem)->kpage);
 }

@@ -31,8 +31,7 @@ struct spt_elem
 
 struct spt_elem *spt_elem_init (void *);
 unsigned spt_hash (const struct hash_elem *, void *);
-bool spt_cmp (const struct hash_elem *,
-              const struct hash_elem *, void * UNUSED);
+bool spt_cmp (const struct hash_elem *, const struct hash_elem *, void * UNUSED);
 struct spt_elem *spt_elem_lookup (struct thread *, void *);
 void free_spt (struct hash_elem *, void *);
 

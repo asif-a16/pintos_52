@@ -24,11 +24,9 @@ spt_hash (const struct hash_elem *e, void *aux UNUSED)
 }
 
 bool
-spt_cmp (const struct hash_elem *a,
-         const struct hash_elem *b, void *aux UNUSED)
+spt_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
-  return (hash_entry (a, struct spt_elem, elem)->upage <
-          hash_entry (b, struct spt_elem, elem)->upage);
+  return (hash_entry (a, struct spt_elem, elem)->upage < hash_entry (b, struct spt_elem, elem)->upage);
 }
 
 struct spt_elem *

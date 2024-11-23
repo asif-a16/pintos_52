@@ -19,7 +19,6 @@ struct lock ft_lock;
 bool frame_init (void);
 void *frame_allocate (void *, bool);
 unsigned frame_hash (const struct hash_elem *, void * UNUSED);
-bool frame_cmp (const struct hash_elem *,
-                const struct hash_elem *, void * UNUSED);
+bool frame_cmp (const struct hash_elem *, const struct hash_elem *, void * UNUSED);
 
 #endif
