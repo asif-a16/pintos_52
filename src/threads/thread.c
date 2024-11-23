@@ -142,8 +142,7 @@ pcr_hash (const struct hash_elem *e, void *aux UNUSED)
 
 /* Compares two pcr elements based on child TID for ordering in hash table. */
 bool
-pcr_hash_cmp (const struct hash_elem *a,
-              const struct hash_elem *b, void *aux UNUSED)
+pcr_hash_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
  struct pcr *fst = hash_entry (a, struct pcr, elem);
  struct pcr *snd = hash_entry (b, struct pcr, elem);
@@ -561,8 +560,7 @@ thread_foreach (thread_action_func *func, void *aux)
 /* A comparator function which compares threads by
    checking their (de facto) priority. */
 bool
-priority_cmp(const struct list_elem *a, const struct list_elem *b,
-			 void *x UNUSED)
+priority_cmp(const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
 {
   struct thread *thread_a = list_entry(a, struct thread, elem);
   struct thread *thread_b = list_entry(b, struct thread, elem);
@@ -570,16 +568,14 @@ priority_cmp(const struct list_elem *a, const struct list_elem *b,
   if (thread_mlfqs)
     return thread_a->priority < thread_b->priority;
 
-  return thread_get_defacto_priority (thread_a)
-       < thread_get_defacto_priority (thread_b);
+  return thread_get_defacto_priority (thread_a) < thread_get_defacto_priority (thread_b);
 }
 
 /* Returns the thread in the ready list with the highest (de facto) priority. */
 struct thread *
 highest_ready_priority_thread (void)
 {
-  return list_entry (list_max (&ready_list, priority_cmp, NULL),
-                      struct thread, elem);
+  return list_entry (list_max (&ready_list, priority_cmp, NULL), struct thread, elem);
 }
 
 /* Returns the highest (de facto) priority in the ready list. */
@@ -631,9 +627,7 @@ thread_get_defacto_priority (struct thread *t)
   int donated_priority = 0;
   if (!list_empty (&t->locks))
     {
-      donated_priority = sema_get_priority (&list_entry (
-        list_max (&t->locks, lock_cmp, NULL), struct lock, lock_elem
-      )->semaphore);
+      donated_priority = sema_get_priority (&list_entry (list_max (&t->locks, lock_cmp, NULL), struct lock, lock_elem)->semaphore);
     }
   return MAX (t->priority, donated_priority);
 }
@@ -745,8 +739,7 @@ is_thread (struct thread *t)
 /* Does basic initialization of T as a blocked thread named
    NAME. */
 static void
-init_thread (struct thread *t, const char *name, int priority,
-             int nice, int32_t recent_cpu)
+init_thread (struct thread *t, const char *name, int priority, int nice, int32_t recent_cpu)
 {
   enum intr_level old_level;
 
@@ -800,8 +793,7 @@ next_thread_to_run (void)
       if (highest_priority == -1)
         return idle_thread;
 
-      return list_entry (list_pop_front (&bsd_ready_threads[highest_priority]),
-                         struct thread, elem);
+      return list_entry (list_pop_front (&bsd_ready_threads[highest_priority]), struct thread, elem);
     }
   if (list_empty (&ready_list))
     return idle_thread;

@@ -37,7 +37,10 @@ spt_elem_lookup (struct thread *t, void *upage)
   struct hash_elem *e = hash_find (&t->spt, &spt_elem.elem);
 
   if (e == NULL)
+  {
     return NULL;
+  }
+
   
   return hash_entry (e, struct spt_elem, elem);
 }
@@ -49,10 +52,14 @@ free_spt (struct hash_elem *e, void *aux UNUSED)
   void *kpage = pagedir_get_page (thread_current ()->pagedir, spt_elem->upage);
 
   if (kpage != NULL)
+  {
     frame_free (kpage);
+  }
 
   if (spt_elem->type == SWAP)
+  {
     swap_drop (spt_elem->slot);
+  }
 
   free (spt_elem);
 }

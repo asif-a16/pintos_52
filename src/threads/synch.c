@@ -55,8 +55,7 @@ sema_init (struct semaphore *sema, unsigned value)
 static struct thread *
 sema_highest_priority_thread (struct semaphore *sema)
 {
-  return list_entry (list_max (&sema->waiters, priority_cmp, NULL),
-                     struct thread, elem);
+  return list_entry (list_max (&sema->waiters, priority_cmp, NULL), struct thread, elem);
 }
 
 /* Down or "P" operation on a semaphore.  Waits for SEMA's value
@@ -324,8 +323,7 @@ lock_cmp (const struct list_elem *a, const struct list_elem *b, void *x UNUSED)
   struct lock *lock_a = list_entry (a, struct lock, lock_elem);
   struct lock *lock_b = list_entry (b, struct lock, lock_elem);
 
-  return sema_get_priority (&lock_a->semaphore)
-       < sema_get_priority (&lock_b->semaphore);
+  return sema_get_priority (&lock_a->semaphore) < sema_get_priority (&lock_b->semaphore);
 }
 
 /* One semaphore in a list. */
@@ -342,13 +340,10 @@ static bool
 sema_elem_cmp (const struct list_elem *a,
 			   const struct list_elem *b, void *x UNUSED)
 {
-  struct semaphore_elem *sema_elem_a = list_entry (
-									   a, struct semaphore_elem, elem);
-  struct semaphore_elem *sema_elem_b = list_entry (
-									   b, struct semaphore_elem, elem);
+  struct semaphore_elem *sema_elem_a = list_entry (a, struct semaphore_elem, elem);
+  struct semaphore_elem *sema_elem_b = list_entry (b, struct semaphore_elem, elem);
 
-  return sema_get_priority (&sema_elem_a->semaphore)
-	   < sema_get_priority (&sema_elem_b->semaphore);
+  return sema_get_priority (&sema_elem_a->semaphore) < sema_get_priority (&sema_elem_b->semaphore);
 }
 
 /* Initializes condition variable COND.  A condition variable
@@ -420,8 +415,7 @@ cond_signal (struct condition *cond, struct lock *lock UNUSED)
 	  enum intr_level old_level = intr_disable ();
 	  struct list_elem *s_elem = list_max (&cond->waiters, sema_elem_cmp, NULL);
 	  intr_set_level (old_level);
-	  struct semaphore_elem *s = list_entry (
-                                 s_elem, struct semaphore_elem, elem);
+	  struct semaphore_elem *s = list_entry (s_elem, struct semaphore_elem, elem);
 	  list_remove (s_elem);
 	  sema_up (&s->semaphore);
 	}
