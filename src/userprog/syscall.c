@@ -32,25 +32,24 @@
 // Extracts a value from the stack at offset and casts it to the specified type.
 #define STACK_ARG(TYPE, OFFSET) (*(TYPE *)(stack_pointer + (OFFSET)))
 
-static struct lock fs_global_lock; /* Lock for accessing filesys code */
-typedef tid_t pid_t;               /* Mapping between tid_t and pid_t */
+typedef tid_t pid_t;  /* Mapping between tid_t and pid_t */
 
 static void syscall_handler (struct intr_frame *);
-typedef void (*syscall_func)(struct intr_frame *f, uint32_t *stack_pointer);
+typedef uint32_t (*syscall_func)(uint32_t *stack_pointer);
 
-static void halt_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void exit_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void exec_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void wait_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void create_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void remove_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void open_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void filesize_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void read_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void write_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void seek_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void tell_handler (struct intr_frame *f, uint32_t *stack_pointer);
-static void close_handler (struct intr_frame *f, uint32_t *stack_pointer);
+static uint32_t halt_handler (uint32_t *stack_pointer);
+static uint32_t exit_handler (uint32_t *stack_pointer);
+static uint32_t exec_handler (uint32_t *stack_pointer);
+static uint32_t wait_handler (uint32_t *stack_pointer);
+static uint32_t create_handler (uint32_t *stack_pointer);
+static uint32_t remove_handler (uint32_t *stack_pointer);
+static uint32_t open_handler (uint32_t *stack_pointer);
+static uint32_t filesize_handler (uint32_t *stack_pointer);
+static uint32_t read_handler (uint32_t *stack_pointer);
+static uint32_t write_handler (uint32_t *stack_pointer);
+static uint32_t seek_handler (uint32_t *stack_pointer);
+static uint32_t tell_handler (uint32_t *stack_pointer);
+static uint32_t close_handler (uint32_t *stack_pointer);
 
 static void halt(void);
 static pid_t exec(const char *cmd_line);
@@ -104,14 +103,15 @@ static void syscall_handler(struct intr_frame *f UNUSED) {
   if (syscall_num < 0 || syscall_num >= (int)MAX_SYSCALL_NUM)
     exit(CODE_ERROR);
 
-  // Call the corresponding syscall handler
-  syscall_table[syscall_num](f, stack_pointer);
+  // Call the corresponding syscall handler and set f->eax
+  f->eax = syscall_table[syscall_num](stack_pointer);
 }
 
-static void
-halt_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer UNUSED)
+static uint32_t
+halt_handler(uint32_t *stack_pointer UNUSED)
 {
   halt();
+  return 0;
 }
 
 /* The halt() function that calls shutdown_power_off(). */
@@ -121,12 +121,13 @@ halt(void)
   shutdown_power_off();
 }
 
-static void
-exit_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+static uint32_t
+exit_handler(uint32_t *stack_pointer)
 {
   int status = STACK_ARG(int, 1);
 
   exit(status);
+  return 0; // Won't be reached but required for function definition
 }
 
 /* Terminates the current user program, sending its exit status to the kernel.
@@ -151,12 +152,12 @@ exit(int status)
   thread_exit ();
 }
 
-static void
-exec_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+exec_handler(uint32_t *stack_pointer UNUSED)
 {
   const char *cmd_line = STACK_ARG(const char *, OFFSET_1);
 
-  f->eax = exec(cmd_line);
+  return exec(cmd_line);
 }
 
 static pid_t
@@ -168,12 +169,12 @@ exec(const char *cmd_line)
   return (pid_t) process_execute (cmd_line);
 }
 
-static void
-wait_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+wait_handler(uint32_t *stack_pointer UNUSED)
 {
   pid_t child_pid = STACK_ARG(pid_t, OFFSET_1);
 
-  f->eax = wait(child_pid);
+  return wait(child_pid);
 }
 
 static int
@@ -182,8 +183,8 @@ wait(pid_t pid)
   return process_wait(pid);
 }
 
-static void
-create_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+create_handler(uint32_t *stack_pointer)
 {
   if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE))
     exit(CODE_ERROR);
@@ -191,7 +192,7 @@ create_handler(struct intr_frame *f, uint32_t *stack_pointer)
   const char *file = STACK_ARG(const char *, OFFSET_1);
   unsigned initial_size = STACK_ARG(unsigned, OFFSET_2);
 
-  f->eax = create(file, initial_size);
+  return create(file, initial_size);
 }
 
 static bool 
@@ -207,12 +208,12 @@ create (const char *file, unsigned initial_size)
   return if_success;
 }
 
-static void
-remove_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+remove_handler(uint32_t *stack_pointer UNUSED)
 {
   const char *file = STACK_ARG(const char *, OFFSET_1);
 
-  f->eax = remove(file);
+  return remove(file);
 }
 
 static bool
@@ -228,12 +229,12 @@ remove (const char *file )
   return if_success;
 }
 
-static void
-open_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+open_handler(uint32_t *stack_pointer UNUSED)
 {
   const char *file = STACK_ARG(const char *, OFFSET_1);
 
-  f->eax = open(file);
+  return open(file);
 }
 
 static int
@@ -265,12 +266,12 @@ open (const char *file)
   return fde->fd;
 }
 
-static void
-filesize_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+filesize_handler(uint32_t *stack_pointer UNUSED)
 {
   int fd = STACK_ARG(int, OFFSET_1);
 
-  f->eax = filesize (fd);
+  return filesize (fd);
 }
 
 static int 
@@ -280,13 +281,15 @@ filesize (int fd)
   if (f == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int file_len = file_length(f);
+  lock_release(&fs_global_lock);
 
   return file_len;
 }
 
-static void
-read_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+read_handler(uint32_t *stack_pointer)
 {
   if (!is_valid_user_buffer(stack_pointer, THREE_ARGS, ARG_SIZE)) 
     exit(CODE_ERROR);
@@ -295,7 +298,7 @@ read_handler(struct intr_frame *f, uint32_t *stack_pointer)
   void *buffer = STACK_ARG(void *, OFFSET_2);
   unsigned size = STACK_ARG(unsigned, OFFSET_3);
 
-  f->eax = read (fd, buffer, size);
+  return read (fd, buffer, size);
 }
 
 static int
@@ -318,13 +321,15 @@ read (int fd, void *buffer, unsigned size)
   if (f == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int bytes_read = file_read(f, buffer, size);
+  lock_release(&fs_global_lock);
 
   return bytes_read;
 }
 
-static void
-write_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+write_handler(uint32_t *stack_pointer)
 {
   if (!is_valid_user_buffer(stack_pointer, THREE_ARGS, ARG_SIZE)) 
     exit(CODE_ERROR);
@@ -333,7 +338,7 @@ write_handler(struct intr_frame *f, uint32_t *stack_pointer)
   const void *buffer = STACK_ARG(const void *, OFFSET_2);
   unsigned size = STACK_ARG(unsigned, OFFSET_3);
 
-  f->eax = write(fd, buffer, size);
+  return write(fd, buffer, size);
 }
 
 static int 
@@ -352,13 +357,15 @@ write(int fd, const void *buffer, unsigned size)
   if (file == NULL)
     return CODE_ERROR;
 
+  lock_acquire(&fs_global_lock);
   int bytes_written = file_write(file, buffer, size);
+  lock_release(&fs_global_lock);
   
   return bytes_written;
 }
 
-static void
-seek_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+static uint32_t
+seek_handler(uint32_t *stack_pointer)
 {
   if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) 
     exit(CODE_ERROR);
@@ -367,6 +374,7 @@ seek_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
   unsigned position = STACK_ARG(unsigned, OFFSET_2);
 
   seek(fd, position);
+  return 0;
 }
 
 static void
@@ -382,12 +390,12 @@ seek (int fd, unsigned position)
   file_seek(f, position);
 }
 
-static void
-tell_handler(struct intr_frame *f, uint32_t *stack_pointer)
+static uint32_t
+tell_handler(uint32_t *stack_pointer UNUSED)
 {
   int fd = STACK_ARG(int, OFFSET_1);
 
-  f->eax = tell(fd);
+  return tell(fd);
 }
 
 static unsigned
@@ -405,12 +413,13 @@ tell (int fd)
   return position;
 }
 
-static void
-close_handler(struct intr_frame *f UNUSED, uint32_t *stack_pointer)
+static uint32_t
+close_handler(uint32_t *stack_pointer UNUSED)
 {
   int fd = STACK_ARG(int, OFFSET_1);
 
   close(fd);
+  return 0;
 }
 
 static void
@@ -476,16 +485,21 @@ is_valid_user_string(const char *uaddr, int max)
 
 /* Verifies that a buffer of given size, starting at `uaddr`, lies within
    user space and is mapped in the page directory of the current thread. 
-   Returns true if the start and end buffer is valid, false otherwise.
-   Assumes addresses are contiguous. */
+   Returns true if the entire buffer is valid, false otherwise. */
 static bool 
 is_valid_user_buffer(void *uaddr, int num_elements, int element_size) 
 {
   int buffer_size = num_elements * element_size;
   void *end_addr = uaddr + buffer_size;
 
-  /* Verify the start and end addresses. */
-  return is_user_address_mapped(uaddr) && is_user_address_mapped(end_addr);
+  /* Verify each page boundary within the buffer, starting from uaddr. */
+  for (void *addr = uaddr; addr < end_addr; addr += PGSIZE) {
+    if (!is_user_address_mapped(addr))
+      return false;
+  }
+
+  /* Check the end of the buffer. */
+  return is_user_address_mapped(end_addr);
 }
 
 /* Cleanup function for each file descriptor entry */
