@@ -24,7 +24,6 @@
 #define WORD_SIZE 4
 #define NULL_SENTINEL 0
 #define FAKE_RETURN_ADDRESS 0
-#define MAX_ARGS 128
 #define NULL_TERMINATOR_SIZE 1
 
 #define PUSH_WORD(ESP, VALUE, TYPE) { \
@@ -106,36 +105,35 @@ start_process (void *file_name_)
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
 
-  /* Push arguments onto the stack in reverse order, ensuring alignment and 
-     tracking the argument count (argc) and total size (argv_bytes). */
+  /* Calculate remaining stack size required for metadata. */
+  int metadata_size = 
+        sizeof(void *)    /* Fake return address */
+      + sizeof(int)       /* argc */
+      + sizeof(char **)   /* argv */
+      + sizeof(char *);   /* Null sentinel */
+
+  /* Push arguments onto the stack in reverse order. */
   while (arg)
     {
-      int arg_size = strlen(arg) + NULL_TERMINATOR_SIZE;
-      esp_copy -= arg_size;
-      strlcpy (esp_copy, arg, arg_size);
+      /* Update argc and total stack size with the current argument's size. */
       argc++;
-
-      /* Check if argument overflow */
-      if (argc > MAX_ARGS)
-        goto exit;
-
+      int arg_size = strlen(arg) + NULL_TERMINATOR_SIZE;
       argv_bytes += arg_size;
 
+      /* Calculate total stack usage if this argument is pushed. */
+      int argument_ptrs = sizeof(char *) * argc;
+      int total_size = argv_bytes + argument_ptrs + metadata_size;
+
+      /* Check for stack overflow before pushing the argument onto the stack. */
+      if (total_size > PGSIZE)
+        goto exit;
+
+      /* Push argument onto the stack. */
+      esp_copy -= arg_size; // Move the stack pointer to make space for the argument
+      strlcpy (esp_copy, arg, arg_size); // Copy the argument string onto the stack
+      
       arg = strtok_r (NULL, " ", &save_ptr);
     }
-
-  /* Calculate remaining stack size */
-  int remaining_stack_size = 
-                            sizeof(void *)          /* Fake return address */
-                          + sizeof(int)             /* argc */
-                          + sizeof(char **)         /* argv */
-                          + (sizeof(char *) * argc) /* Argument ptrs */
-                          + sizeof(char *);         /* Null sentinel */
-
-  /* Check for overflow */
-  int total_size = argv_bytes + remaining_stack_size;
-  if (total_size > PGSIZE)
-    goto exit;
 
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
 
