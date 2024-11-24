@@ -34,8 +34,8 @@ struct spt_elem *
 spt_elem_lookup (struct thread *t, void *upage)
 {
   struct spt_elem *spt_elem;
-  spt_elem.upage = upage;
-  struct hash_elem *e = hash_find (&t->spt, &spt_elem.elem);
+  spt_elem->upage = upage;
+  struct hash_elem *e = hash_find (&t->spt, &spt_elem->elem);
 
   if (e == NULL) {
     return NULL;

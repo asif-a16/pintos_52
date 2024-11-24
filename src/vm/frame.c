@@ -1,4 +1,7 @@
 #include "vm/frame.h"
+#include "threads/malloc.h"
+#include "threads/palloc.h"
+#include "userprog/pagedir.h"
 #include <stdio.h>
 
 static struct hash frame_table;
@@ -26,14 +29,26 @@ frame_allocate (void *upage)
   return kpage;
 }
 
-static unsigned
+unsigned
 frame_hash (const struct hash_elem *e, void *aux UNUSED)
 {
-  return hash_ptr (hash_entry (e, struct fte, table_elem)->kpage);
+  return hash_ptr (hash_entry (e, struct ft_elem, table_elem)->kpage);
 }
 
-static bool
+bool
 frame_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
   return hash_entry (a, struct ft_elem, table_elem)->kpage < hash_entry (b, struct ft_elem, table_elem)->kpage;
+}
+
+void
+frame_free (void *kpage)
+{
+  struct ft_elem t;
+  t.kpage = kpage;
+  struct ft_elem *f = hash_entry (hash_find (&frame_table, &t.table_elem), struct ft_elem, table_elem);
+  pagedir_clear_page (f->owner->pagedir, f->upage);
+  hash_delete (&frame_table, &f->table_elem);
+  palloc_free_page (f->kpage);
+  free (f);
 }
