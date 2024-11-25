@@ -24,7 +24,7 @@
 #define WORD_SIZE 4
 #define NULL_SENTINEL 0
 #define FAKE_RETURN_ADDRESS 0
-#define MAX_ARGS 128
+#define NULL_TERMINATOR_SIZE 1
 
 #define PUSH_WORD(ESP, VALUE, TYPE) { \
         ESP -= WORD_SIZE; *(TYPE *) ESP = (TYPE) VALUE; }
@@ -85,12 +85,13 @@ start_process (void *file_name_)
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
   success = load (thread_name (), &if_.eip, &if_.esp);
-  int argc = 0, argv_bytes = 0;  // Number of args and padding
-  char *esp_copy = if_.esp;      // Creates a copy of the pointer
 
   /* Exit if loading failed or file_name exceeds page size. */
   if (!success || strlen (file_name) > PGSIZE)
     goto exit;
+
+  int argc = 0, argv_bytes = 0;  // Number of args and padding
+  char *esp_copy = if_.esp;      // Creates a copy of the pointer
 
   struct thread *cur = thread_current ();
   if (cur->parent_pcr != NULL)
@@ -104,51 +105,58 @@ start_process (void *file_name_)
   char *save_ptr;
   char *arg = strtok_r (file_name, " ", &save_ptr);
 
+  /* Calculate remaining stack size required for metadata. */
+  int metadata_size = 
+        sizeof(void *)    /* Fake return address */
+      + sizeof(int)       /* argc */
+      + sizeof(char **)   /* argv */
+      + sizeof(char *);   /* Null sentinel */
+
+  /* Push arguments onto the stack in reverse order. */
   while (arg)
     {
-      /* Check if argument overflow */
-      if (argc > MAX_ARGS)
-        goto exit;
-
-      int arg_size = strlen(arg) + 1;
-      esp_copy -= arg_size;
-      strlcpy (esp_copy, arg, arg_size);
+      /* Update argc and total stack size with the current argument's size. */
       argc++;
+      int arg_size = strlen(arg) + NULL_TERMINATOR_SIZE;
       argv_bytes += arg_size;
 
+      /* Calculate total stack usage if this argument is pushed. */
+      int argument_ptrs = sizeof(char *) * argc;
+      int total_size = argv_bytes + argument_ptrs + metadata_size;
+
+      /* Check for stack overflow before pushing the argument onto the stack. */
+      if (total_size > PGSIZE)
+        goto exit;
+
+      /* Push argument onto the stack. */
+      esp_copy -= arg_size; // Move the stack pointer to make space for the argument
+      strlcpy (esp_copy, arg, arg_size); // Copy the argument string onto the stack
+      
       arg = strtok_r (NULL, " ", &save_ptr);
     }
 
-  /* Calculate remaining stack size */
-  int remaining_stack_size = 
-                            sizeof(void *)          /* Fake return address */
-                          + sizeof(int)             /* argc */
-                          + sizeof(char **)         /* argv */
-                          + (sizeof(char *) * argc) /* Argument ptrs */
-                          + sizeof(char *);         /* Null sentinel */
-
-  /* Check for overflow */
-  int total_size = argv_bytes + remaining_stack_size;
-  if (total_size > PGSIZE)
-    goto exit;
-
   char *esp_pusher = esp_copy;  // Creates a copy of the pointer for pushing
 
+  /* Align the stack pointer to a word boundary by adding padding. */
   int word_align_size = (WORD_SIZE - argv_bytes % WORD_SIZE) % WORD_SIZE;
   esp_copy -= word_align_size;
 
   PUSH_WORD (esp_copy, NULL_SENTINEL, char);
 
+  /* Push the addresses of each argument onto the stack in the correct order. */
   while (esp_pusher != PHYS_BASE)
   {
     PUSH_WORD (esp_copy, esp_pusher, char *);
     esp_pusher += strlen (esp_pusher) + 1;
   }
 
+  /* Push the address for argv, the argument count, and a 
+     fake return address onto the stack in that order. */
   PUSH_WORD (esp_copy, esp_copy + WORD_SIZE, char *);
   PUSH_WORD (esp_copy, argc, int);
   PUSH_WORD (esp_copy, FAKE_RETURN_ADDRESS, void *);
 
+  /* Set the stack pointer to the final position after all pushes. */
   if_.esp = esp_copy;
 
   /* If load failed, quit. */
@@ -173,10 +181,7 @@ start_process (void *file_name_)
  * returns -1.  
  * If TID is invalid or if it was not a child of the calling process, or if 
  * process_wait() has already been successfully called for the given TID, 
- * returns -1 immediately, without waiting.
- * 
- * This function will be implemented in task 2.
- * For now, it does nothing. */
+ * returns -1 immediately, without waiting. */
 int
 process_wait (tid_t child_tid)
 {
@@ -185,9 +190,11 @@ process_wait (tid_t child_tid)
   if (child_pcr == NULL)
     return -1;
 
-  sema_down (&child_pcr->sema);
+  sema_down (&child_pcr->sema); /* Blocks parent until child exits */
   hash_delete (&cur->child_pcrs, &child_pcr->elem);
 
+  /* No race condition here as child will no longer edit child_exit_status
+     after child_exit is called. */ 
   int child_exit_status = child_pcr->child_exit_status;
   free(child_pcr);
 
@@ -227,12 +234,12 @@ process_exit (void)
   if (pd != NULL) 
   {
     /* Correct ordering here is crucial.  We must set
-        cur->pagedir to NULL before switching page directories,
-        so that a timer interrupt can't switch back to the
-        process page directory.  We must activate the base page
-        directory before destroying the process's page
-        directory, or our active page directory will be one
-        that's been freed (and cleared). */
+       cur->pagedir to NULL before switching page directories,
+       so that a timer interrupt can't switch back to the
+       process page directory.  We must activate the base page
+       directory before destroying the process's page
+       directory, or our active page directory will be one
+       that's been freed (and cleared). */
     cur->pagedir = NULL;
     pagedir_activate (NULL);
     pagedir_destroy (pd);
@@ -251,7 +258,9 @@ process_exit (void)
     lock_release (&cur->parent_pcr->lock);
   }
 
-  file_close(cur->loaded_exe);  
+  lock_acquire(&fs_global_lock);
+  file_close(cur->loaded_exe); 
+  lock_release(&fs_global_lock); 
 }
 
 /* Sets up the CPU for running user code in the current
@@ -361,7 +370,9 @@ load (const char *file_name, void (**eip) (void), void **esp)
   process_activate ();
 
   /* Open executable file. */
+  lock_acquire(&fs_global_lock);
   file = filesys_open (file_name);
+  lock_release(&fs_global_lock);
   if (file == NULL) 
   {
     printf ("load: %s: open failed\n", file_name);
