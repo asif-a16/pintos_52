@@ -19,6 +19,8 @@
 #include "threads/vaddr.h"
 #include "threads/malloc.h"
 #include "userprog/syscall.h"
+#include "vm/frame.h"
+#include "vm/page.h"
 
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
@@ -598,15 +600,32 @@ setup_stack (void **esp)
   uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+  uint8_t *upage = ((uint8_t *) PHYS_BASE) - PGSIZE;  
+
+  // Initialize a supplemental page table entry for the stack page
+  struct spt_elem *spte = spt_elem_init (upage);
+  if (spte == NULL) {
+    return false; 
+  }
+
+  spte->type = ZERO;  // Mark the page type as zeroed
+  hash_insert(&thread_current ()->spt, &spte->elem); 
+
+  lock_acquire (&ft_lock);
+  kpage = frame_allocate (upage, true);
+
   if (kpage != NULL) 
     {
-      success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
-      if (success)
-        *esp = PHYS_BASE;
-      else
-        palloc_free_page (kpage);
+      success = frame_install(upage, kpage, true);
+      if (success) {
+        *esp = PHYS_BASE;  // Set stack pointer to top of user memory
+      }
+      else {
+        frame_free (kpage);
+      }
     }
+
+  lock_release (&ft_lock);
   return success;
 }
 
