@@ -232,6 +232,10 @@ thread_start (void)
     if (!frame_init ()) {
       PANIC ("Unable to initialise frame table for OS.");
     }
+
+    if (!hash_init (&cur->spt, spt_hash, spt_cmp, NULL)) {
+      PANIC ("unable to initialise supplemental page table for OS.");
+    }
   #endif
   
   /* Create the idle thread. */
