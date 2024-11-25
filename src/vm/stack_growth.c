@@ -26,7 +26,7 @@ stack_grow (void *fault_addr)
   hash_insert (&thread_current ()->spt, &spt_elem->elem);
   
   lock_acquire (&ft_lock);
-  void *kpage = frame_allocate (upage);
+  void *kpage = frame_allocate (upage, true);
 
   if (kpage == NULL) {
     lock_release (&ft_lock);
