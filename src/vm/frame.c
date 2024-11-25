@@ -19,21 +19,30 @@ bool frame_init (void)
   return hash_init (&frame_table, frame_hash, frame_cmp, NULL);
 }
 
+/* Allocates a new frame for a user page, adds it to the frame table, 
+   and the eviction queue. Returns the frame's kernel address or NULL 
+   if no free frame is available. */
 void *
-frame_allocate (void *upage)
+frame_allocate(void *upage, bool evictable)
 {
+  // Allocate a physical page from the user pool, zeroed on allocation
   void *kpage = palloc_get_page (PAL_USER | PAL_ZERO);
   if (kpage == NULL) {
     return NULL;
   }
 
+  // Allocate and initialize a new frame table element
   struct ft_elem *f = malloc (sizeof (struct ft_elem));
-  f->kpage = kpage;
-  f->upage = upage;
-  f->owner = thread_current ();
+  f->kpage = kpage;         // Kernel virtual address of the frame
+  f->upage = upage;         // User virtual address associated with the frame
+  f->owner = thread_current (); // Thread owning this frame
+  f->evictable = evictable; // Frame's evictability status
 
+  // Add frame to the eviction queue and frame table
+  list_push_back (&eviction_queue, &f->eviction_elem);
   hash_insert (&frame_table, &f->table_elem);
-  return kpage;
+
+  return kpage; // Return the kernel address of the allocated frame
 }
 
 unsigned
