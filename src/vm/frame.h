@@ -20,7 +20,7 @@ struct ft_elem
 struct lock ft_lock;
 
 bool frame_init (void);
-void *frame_allocate (void *upage);
+void *frame_allocate (void *upage, bool evictable);
 unsigned frame_hash (const struct hash_elem *e, void * UNUSED);
 bool frame_cmp (const struct hash_elem *, const struct hash_elem *, void * UNUSED);
 void frame_delete (struct ft_elem *f);

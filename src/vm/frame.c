@@ -39,7 +39,7 @@ frame_allocate(void *upage, bool evictable)
   f->evictable = evictable; // Frame's evictability status
 
   // Add frame to the eviction queue and frame table
-  list_push_back (&eviction_queue, &f->eviction_elem);
+  list_push_back (&eviction_queue, &f->evict_elem);
   hash_insert (&frame_table, &f->table_elem);
 
   return kpage; // Return the kernel address of the allocated frame

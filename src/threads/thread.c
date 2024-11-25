@@ -14,6 +14,8 @@
 #include "threads/fixedpoint.h"
 #include "devices/timer.h"
 #include "threads/malloc.h"
+#include "vm/frame.h"
+#include "vm/page.h"
 
 #include <hash.h>
 #include "filesys/file.h"
@@ -225,6 +227,10 @@ thread_start (void)
     // Initialize the fd hashmap for each thread
     if (!hash_init (&cur->fd_hashmap, fd_hash, fd_hash_compare, NULL)) {
       PANIC ("Unable to initialise fd hashmap for the OS");
+    }
+
+    if (!frame_init ()) {
+      PANIC ("Unable to initialise frame table for OS.");
     }
   #endif
   
