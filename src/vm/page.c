@@ -33,15 +33,12 @@ spt_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 struct spt_elem *
 spt_elem_lookup (struct thread *t, void *upage)
 {
-  struct spt_elem *spt_elem;
-  spt_elem->upage = upage;
-  struct hash_elem *e = hash_find (&t->spt, &spt_elem->elem);
+  struct hash_elem *e = hash_find (&t->spt, &spt_elem_init(upage)->elem);
 
   if (e == NULL) {
     return NULL;
   }
 
-  
   return hash_entry (e, struct spt_elem, elem);
 }
 
