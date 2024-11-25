@@ -6,10 +6,17 @@
 
 #define STACK_LIMIT (1 << 23) /* Default stack limit (8 MB) */
 
+
+/* Checks if a fault address is a valid stack access. 
+Valid if within stack limit and matches stack growth patterns.  */
 bool
 is_stack_access (void *fault_addr, void *esp)
 {
-  return PHYS_BASE - fault_addr < STACK_LIMIT && (esp - 4 == fault_addr || esp - 32 == fault_addr || esp <= fault_addr);
+  // Ensure fault address is within the stack and matches valid patterns
+  return PHYS_BASE - fault_addr < STACK_LIMIT &&
+         (esp - 4 == fault_addr ||  // Single value push
+          esp - 32 == fault_addr || // Multi-value push
+          esp <= fault_addr);       // Growth above stack pointer
 }
 
 bool
