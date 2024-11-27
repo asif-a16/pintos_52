@@ -542,51 +542,40 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
   ASSERT (ofs % PGSIZE == 0);
 
   file_seek (file, ofs);
-  while (read_bytes > 0 || zero_bytes > 0) 
-    {
+  while (read_bytes > 0 || zero_bytes > 0) {
       /* Calculate how to fill this page.
          We will read PAGE_READ_BYTES bytes from FILE
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       size_t page_zero_bytes = PGSIZE - page_read_bytes;
       
-      /* Check if virtual page already allocated */
       struct thread *t = thread_current ();
-      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
       
-      if (kpage == NULL){
-        
-        /* Get a new page of memory. */
-        kpage = palloc_get_page (PAL_USER);
-        if (kpage == NULL){
-          return false;
-        }
-        
-        /* Add the page to the process's address space. */
-        if (!install_page (upage, kpage, writable)) 
-        {
-          palloc_free_page (kpage);
-          return false; 
-        }     
-        
-      } else {
-        
-        /* Check if writable flag for the page should be updated */
-        if(writable && !pagedir_is_writable(t->pagedir, upage)){
-          pagedir_set_writable(t->pagedir, upage, writable); 
-        }
-        
+      /* Add pages to SPT. */
+      struct spt_elem *spte = spt_elem_init (upage);
+      if (spte == NULL) {
+        return false;
       }
 
-      /* Load data into the page. */
-      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
-        return false; 
+      /* Set SPTE properties: file, bytes to read, and writable flag. */
+      spte->file = file;
+      spte->read_bytes = page_read_bytes;
+      spte->writable = writable;
+
+      spte->type = FILE;
+      spte->offset = ofs; // Set the file offset for reading the page.
+
+      /* Insert the new SPTE into the hash table. Replace any existing entry. */
+      struct hash_elem *e = hash_replace (&t->spt, &spte->elem);
+      if (e != NULL) {
+        struct spt_elem *entry = hash_entry (e, struct spt_elem, elem);
+        free (entry);
       }
-      memset (kpage + page_read_bytes, 0, page_zero_bytes);
 
       /* Advance. */
       read_bytes -= page_read_bytes;
       zero_bytes -= page_zero_bytes;
+      ofs += PGSIZE; // Advance file offset by one page size.
       upage += PGSIZE;
     }
   return true;
