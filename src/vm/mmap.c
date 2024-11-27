@@ -1,0 +1,167 @@
+#include "vm/mmap.h"
+#include "vm/page.h"
+#include "stdint.h"
+#include "filesys/file.h"
+#include "filesys/filesys.h"
+#include "threads/malloc.h"
+#include "threads/vaddr.h"
+#include "userprog/pagedir.h"
+
+#define ERROR     -1
+#define ZERO_BYTES 0
+#define ADDR_ZERO  0
+
+struct mmap *
+mmap_init (struct file *f, void *uaddr, long file_length)
+{
+  struct thread *t = thread_current();
+  struct mmap *mmap = malloc (sizeof (struct mmap));
+  mmap->file = f;
+  mmap->uaddr = uaddr;
+  mmap->mapid = t->mapid_counter;
+  mmap->file_length = file_length;
+  hash_insert (&t->hashmmap, &mmap->elem);
+  return mmap;
+}
+
+mapid_t
+mmap (int fd, void *addr)
+{
+  struct thread *t = thread_current ();
+  if (addr == ADDR_ZERO || pg_ofs (addr) != ZERO_BYTES || fd <= 1) {
+    return ERROR;
+  }
+
+  struct fde f;
+  f.fd = fd;
+  struct hash_elem *f_elem = hash_find (&t->fd_hashmap, &f.elem);
+
+  if (f_elem == NULL) {
+    return ERROR;
+  }
+
+  struct fde *file = hash_entry (f_elem, struct fde, elem);
+  int file_len = file_length (file->file);
+
+  if (file_len == 0) {
+    return ERROR;
+  }
+
+  int page_num = ((size_t) pg_round_up ((const void *) file_len) / PGSIZE);
+  void *upage;
+  int i = 0;
+  for (upage = addr; i < page_num; i++, upage += PGSIZE) {
+    if (spt_elem_lookup (t, upage) != NULL || pagedir_get_page (t->pagedir, upage) != NULL) {
+      return ERROR;
+    }
+  }
+
+  upage = addr;
+  struct file *file_copy = file_reopen (file->file);
+  if (file_copy == NULL) {
+    return ERROR;
+  }
+
+  struct mmap *mmap = mmap_init (file_copy, addr, file_len);
+  if (mmap == NULL) {
+    file_close (file->file);
+    return ERROR;
+  }
+
+  uint32_t read_bytes = file_len;
+  off_t offset = 0;
+  while (read_bytes > 0) {
+    size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
+    struct spt_elem *spt_elem = spt_elem_init (upage);
+    if (spt_elem == NULL) {
+      return ERROR;
+    }
+    spt_elem->file = file_copy;
+    spt_elem->read_bytes = page_read_bytes;
+    spt_elem->writable = true;
+    spt_elem->type = MMAP;
+    spt_elem->offset = offset;
+
+    struct hash_elem *e = hash_replace (&t->spt, &spt_elem->elem);
+    if (e != NULL) {
+      struct spt_elem *entry = hash_entry (e, struct spt_elem, elem);
+      free (entry);
+    }
+
+    read_bytes -= page_read_bytes;
+    offset += PGSIZE;
+    upage += PGSIZE;
+  }
+
+  t->mapid_counter++;
+  return mmap->mapid;
+}
+
+static void
+free_mmap_components (struct mmap *m)
+{
+  struct thread *t = thread_current ();
+  int page_num = ((size_t) pg_round_up ((const void *) m->file_length) / PGSIZE);
+  void *upage;
+  int i = 0;
+  for (upage = m->uaddr; i < page_num; i++, upage += PGSIZE) {
+    struct spt_elem *spt_elem = spt_elem_lookup (t, upage);
+    if (spt_elem != NULL) {
+      if (pagedir_is_dirty (t->pagedir, upage)) {
+        lock_acquire (&spt_elem->lock);
+        file_seek (m->file, spt_elem->offset);
+        file_write (m->file, upage, spt_elem->read_bytes);
+        lock_release (&spt_elem->lock);
+      }
+      if (pagedir_get_page (t->pagedir, upage) != NULL) {
+        lock_acquire (&ft_lock);
+        frame_free (pagedir_get_page (t->pagedir, upage));
+        lock_release (&ft_lock);
+      }
+      hash_delete (&t->spt, &spt_elem->elem);
+      free (spt_elem);
+    }
+  }
+  file_close (m->file);
+}
+
+void
+munmap (mapid_t mapid)
+{
+  struct thread *t = thread_current();
+  struct mmap m;
+  struct hash_elem *e;
+  m.mapid = mapid;
+  e = hash_find (&t->hashmmap, &m.elem);
+  if (e == NULL) {
+    return;
+  }
+
+  struct mmap *target_mmap = hash_entry (e, struct mmap, elem);
+  if (target_mmap == NULL) {
+    return;
+  }
+  free_mmap_components (target_mmap);
+  hash_delete (&t->hashmmap, &target_mmap->elem);
+  free (target_mmap);
+}
+
+unsigned
+mmap_hash (const struct hash_elem *e, void *aux UNUSED)
+{
+  return hash_int (hash_entry (e, struct mmap, elem)->mapid);
+}
+
+bool
+mmap_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
+{
+  return hash_entry (a, struct mmap, elem)->mapid < hash_entry (b, struct mmap, elem)->mapid;
+};
+
+void
+free_mmap (struct hash_elem *e, void *aux UNUSED)
+{
+  struct mmap *mmap = hash_entry (e, struct mmap, elem);
+  free_mmap_components (mmap);
+  free (mmap);
+}

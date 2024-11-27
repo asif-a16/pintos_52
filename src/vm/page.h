@@ -29,10 +29,10 @@ struct spt_elem
   struct hash_elem elem;
 };
 
-struct spt_elem *spt_elem_init (void *);
-unsigned spt_hash (const struct hash_elem *, void *);
+struct spt_elem *spt_elem_init (void *upage);
+unsigned spt_hash (const struct hash_elem *e, void * UNUSED);
 bool spt_cmp (const struct hash_elem *, const struct hash_elem *, void * UNUSED);
-struct spt_elem *spt_elem_lookup (struct thread *, void *);
-void free_spt (struct hash_elem *, void *);
+struct spt_elem *spt_elem_lookup (struct thread *t, void *upage);
+void free_spt (struct hash_elem *e, void * UNUSED);
 
 #endif
