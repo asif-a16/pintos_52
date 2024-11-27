@@ -5,6 +5,10 @@
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 #include "syscall.h"
+#include "vm/frame.h"
+#include "vm/page.h"
+#include "vm/stack_growth.h"
+#include "threads/vaddr.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -147,18 +151,45 @@ page_fault (struct intr_frame *f)
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  if (user)
+  if (!not_present) {
    exit(-1);
+  }
+ 
+  if (user && !is_user_vaddr(fault_addr)) {
+   exit(-1);
+  }
+ 
+  void *upage = pg_round_down(fault_addr);
+  struct spt_elem *entry = spt_elem_lookup(thread_current (), upage);
+ 
+  if (entry == NULL) {
+    if (is_stack_access(fault_addr, f->esp)) {
+      if (!stack_grow (fault_addr)) {
+          exit(-1);
+      }
+    } else {
+      exit(-1);
+    }
+  } else {
+    lock_acquire (&ft_lock);
+    lock_acquire (&entry->lock);
+    void *kpage = frame_allocate(upage, true);
+    if (entry->type == FILE || entry->type == MMAP) {
+      file_seek (entry->file, entry->offset);
+      if (file_read (entry->file, kpage, entry->read_bytes) != (int) entry->read_bytes) {
+        exit(-1);
+      }
+    }
+    else if (entry->type == SWAP) {
+      swap_in (kpage, entry->slot);
+      swap_drop (entry->slot);
+    }
 
-  /* To implement virtual memory, delete the rest of the function
-   body, and replace it with code that brings in the page to
-   which fault_addr refers. */
-  printf ("Page fault at %p: %s error %s page in %s context.\n",
-         fault_addr,
-         not_present ? "not present" : "rights violation",
-         write ? "writing" : "reading",
-         user ? "user" : "kernel");
-  kill (f);   
-
-
-}
+    bool success = frame_install (upage, kpage, entry->writable);
+    lock_release (&entry->lock);
+    lock_release (&ft_lock);
+    if (!success) {
+      exit(-1);
+    }
+  }
+} 
