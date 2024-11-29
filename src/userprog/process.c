@@ -21,6 +21,7 @@
 #include "userprog/syscall.h"
 #include "vm/frame.h"
 #include "vm/page.h"
+#include "vm/mmap.h"
 
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
@@ -230,6 +231,14 @@ process_exit (void)
   struct thread *cur = thread_current ();
   uint32_t *pd;
 
+  /* Free the table holding memory mapped files. */
+  hash_destroy (&cur->mmap_table, free_mmap);
+  
+  /* Free the supplementary page table. */
+  lock_acquire (&ft_lock);
+  hash_destroy (&cur->spt, free_spt);
+  lock_release (&ft_lock);
+
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
   pd = cur->pagedir;
@@ -260,6 +269,7 @@ process_exit (void)
     lock_release (&cur->parent_pcr->lock);
   }
 
+  /* Close the currently loaded exe associated with this thread. */
   lock_acquire(&fs_global_lock);
   file_close(cur->loaded_exe); 
   lock_release(&fs_global_lock); 
