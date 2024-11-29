@@ -80,6 +80,7 @@ static long long user_ticks;    /* # of timer ticks in user programs. */
 static unsigned thread_ticks;   /* # of timer ticks since last yield. */
 
 #define FD_INITIAL 2
+#define MMAP_INITIAL 0
 
 /* If false (default), use round-robin scheduler.
    If true, use multi-level feedback queue scheduler.
@@ -795,6 +796,7 @@ init_thread (struct thread *t, const char *name, int priority, int nice, int32_t
 
   #ifdef USERPROG
   t->fd_next = FD_INITIAL;
+  t->mapid_counter = MMAP_INITIAL;
   #endif
 
   old_level = intr_disable ();

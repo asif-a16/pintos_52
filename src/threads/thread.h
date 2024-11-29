@@ -122,7 +122,7 @@ struct thread
     uint32_t *pagedir;        /* Page directory. */
   #endif
 
-    int mapid_counter;          /* Increment map id. */
+    int mapid_counter;
     struct hash mmap_table;     /* Hash map for memory mapped files. */ 
 
     struct hash spt;          /* Supplementary Page Table. */
