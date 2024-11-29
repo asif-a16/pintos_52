@@ -434,7 +434,10 @@ thread_create (const char *name, int priority,
   sf->ebp = 0;
 
   #ifdef USERPROG
-    if (!hash_init (&t->fd_hashmap, fd_hash, fd_hash_compare, NULL) || !hash_init (&t->child_pcrs, pcr_hash, pcr_hash_cmp, NULL)) {
+    if (!hash_init (&cur->child_pcrs, pcr_hash, pcr_hash_cmp, NULL) 
+      || !hash_init (&cur->fd_hashmap, fd_hash, fd_hash_compare, NULL)
+      || !hash_init (&cur->spt, spt_hash, spt_cmp, NULL)
+      || !hash_init(&cur->mmap_table, mmap_hash, mmap_cmp, NULL)) {
       return TID_ERROR;
     }
   #endif
