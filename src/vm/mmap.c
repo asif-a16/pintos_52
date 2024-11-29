@@ -20,7 +20,7 @@ mmap_init (struct file *f, void *uaddr, long file_length)
   mmap->uaddr = uaddr;
   mmap->mapid = t->mapid_counter;
   mmap->file_length = file_length;
-  hash_insert (&t->hashmmap, &mmap->elem);
+  hash_insert (&t->mmap_table, &mmap->elem);
   return mmap;
 }
 
@@ -132,7 +132,7 @@ munmap (mapid_t mapid)
   struct mmap m;
   struct hash_elem *e;
   m.mapid = mapid;
-  e = hash_find (&t->hashmmap, &m.elem);
+  e = hash_find (&t->mmap_table, &m.elem);
   if (e == NULL) {
     return;
   }
@@ -142,7 +142,7 @@ munmap (mapid_t mapid)
     return;
   }
   free_mmap_components (target_mmap);
-  hash_delete (&t->hashmmap, &target_mmap->elem);
+  hash_delete (&t->mmap_table, &target_mmap->elem);
   free (target_mmap);
 }
 

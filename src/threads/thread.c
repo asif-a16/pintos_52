@@ -16,6 +16,7 @@
 #include "threads/malloc.h"
 #include "vm/frame.h"
 #include "vm/page.h"
+#include "vm/mmap.h"
 
 #include <hash.h>
 #include "filesys/file.h"
@@ -229,12 +230,16 @@ thread_start (void)
       PANIC ("Unable to initialise fd hashmap for the OS");
     }
 
-    if (!frame_init ()) {
+    if (!frame_init()) {
       PANIC ("Unable to initialise frame table for OS.");
     }
 
     if (!hash_init (&cur->spt, spt_hash, spt_cmp, NULL)) {
       PANIC ("unable to initialise supplemental page table for OS.");
+    }
+
+    if (!hash_init(&cur->mmap_table, mmap_hash, mmap_cmp, NULL)) {
+      PANIC ("Unable to initalise mmap for OS.");
     }
   #endif
   
