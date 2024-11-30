@@ -50,6 +50,8 @@ static uint32_t write_handler (uint32_t *stack_pointer);
 static uint32_t seek_handler (uint32_t *stack_pointer);
 static uint32_t tell_handler (uint32_t *stack_pointer);
 static uint32_t close_handler (uint32_t *stack_pointer);
+static uint32_t mmap_handler (uint32_t *stack_pointer);
+static uint32_t munmap_handler (uint32_t *stack_pointer);
 
 static void halt(void);
 static pid_t exec(const char *cmd_line);
@@ -81,7 +83,9 @@ static syscall_func syscall_table[] = {
   write_handler,
   seek_handler,
   tell_handler,
-  close_handler
+  close_handler,
+  mmap_handler,
+  munmap_handler
 };
 
 void
