@@ -99,8 +99,8 @@ file_write (struct file *file, const void *buffer, off_t size)
   lock_acquire(&fs_global_lock);
   off_t bytes_written = inode_write_at (file->inode, buffer, size, file->pos);
   file->pos += bytes_written;
-  return bytes_written;
   lock_release(&fs_global_lock);
+  return bytes_written;
 }
 
 /* Writes SIZE bytes from BUFFER into FILE,

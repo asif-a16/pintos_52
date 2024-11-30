@@ -270,9 +270,7 @@ process_exit (void)
   }
 
   /* Close the currently loaded exe associated with this thread. */
-  lock_acquire(&fs_global_lock);
   file_close(cur->loaded_exe); 
-  lock_release(&fs_global_lock); 
 }
 
 /* Sets up the CPU for running user code in the current
@@ -382,9 +380,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
   process_activate ();
 
   /* Open executable file. */
-  lock_acquire(&fs_global_lock);
   file = filesys_open (file_name);
-  lock_release(&fs_global_lock);
   if (file == NULL) 
   {
     printf ("load: %s: open failed\n", file_name);
