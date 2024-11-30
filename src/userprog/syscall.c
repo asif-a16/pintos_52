@@ -439,6 +439,18 @@ close (int fd)
   free(fde);
 }
 
+static uint32_t
+mmap_handler (uint32_t *stack_pointer) {
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) {
+    exit(CODE_ERROR);
+  }
+
+  int fd = STACK_ARG(int, OFFSET_1);
+  void *addr = STACK_ARG(void *, OFFSET_2);
+
+  return mmap(fd, addr);
+}
+
 /* Verifies that a user address is non-NULL, within user space, and mapped
    in the current thread's page directory.
    Returns true if the address is valid and mapped, false otherwise. */
