@@ -6,6 +6,7 @@
 #include "threads/malloc.h"
 #include "threads/vaddr.h"
 #include "userprog/pagedir.h"
+#include "userprog/process.h"
 
 #define ERROR     -1
 #define ZERO_BYTES 0

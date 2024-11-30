@@ -9,6 +9,7 @@
 #include "vm/page.h"
 #include "vm/stack_growth.h"
 #include "threads/vaddr.h"
+#include "devices/swap.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
