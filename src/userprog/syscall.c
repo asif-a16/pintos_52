@@ -456,7 +456,7 @@ is_user_address_mapped (const void *uaddr)
   struct thread *t = thread_current ();
 
   /* Check if the address is mapped in the page directory. */
-  return pagedir_get_page (t->pagedir, uaddr) != NULL;
+  return spt_elem_lookup(t, pg_round_down (uaddr)) != NULL;
 }
 
 /* Checks if a char * pointer, intended to be a string, is valid within user space.
