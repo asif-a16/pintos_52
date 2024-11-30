@@ -11,6 +11,8 @@
 #include "process.h"
 #include "threads/malloc.h"
 #include "filesys/filesys.h"
+#include "vm/page.h"
+#include "vm/mmap.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
@@ -449,6 +451,18 @@ mmap_handler (uint32_t *stack_pointer) {
   void *addr = STACK_ARG(void *, OFFSET_2);
 
   return mmap(fd, addr);
+}
+
+static uint32_t
+munmap_handler (uint32_t *stack_pointer) {
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) {
+    exit(CODE_ERROR);
+  }
+
+  int mapid = STACK_ARG(int, OFFSET_1);
+
+  munmap(mapid);
+  return 0;
 }
 
 /* Verifies that a user address is non-NULL, within user space, and mapped
