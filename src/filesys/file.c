@@ -3,6 +3,7 @@
 #include "filesys/inode.h"
 #include "threads/malloc.h"
 #include <hash.h>
+#include "filesys/filesys.h"
 
 /* Opens a file for the given INODE, of which it takes ownership,
    and returns the new file.  Returns a null pointer if an
@@ -61,8 +62,16 @@ file_get_inode (struct file *file)
 off_t
 file_read (struct file *file, void *buffer, off_t size) 
 {
+  bool is_locked = lock_held_by_current_thread (&fs_global_lock);
+  if (!is_locked) {
+    lock_acquire(&fs_global_lock);
+  }
+
   off_t bytes_read = inode_read_at (file->inode, buffer, size, file->pos);
   file->pos += bytes_read;
+  if (!is_locked) {
+    lock_release(&fs_global_lock);
+  }
   return bytes_read;
 }
 
@@ -87,9 +96,11 @@ file_read_at (struct file *file, void *buffer, off_t size, off_t file_ofs)
 off_t
 file_write (struct file *file, const void *buffer, off_t size) 
 {
+  lock_acquire(&fs_global_lock);
   off_t bytes_written = inode_write_at (file->inode, buffer, size, file->pos);
   file->pos += bytes_written;
   return bytes_written;
+  lock_release(&fs_global_lock);
 }
 
 /* Writes SIZE bytes from BUFFER into FILE,
@@ -137,8 +148,10 @@ file_allow_write (struct file *file)
 off_t
 file_length (struct file *file) 
 {
+  lock_acquire(&fs_global_lock);
   ASSERT (file != NULL);
   return inode_length (file->inode);
+  lock_release(&fs_global_lock);
 }
 
 /* Sets the current position in FILE to NEW_POS bytes from the

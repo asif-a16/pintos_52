@@ -32,16 +32,11 @@ mmap (int fd, void *addr)
     return ERROR;
   }
 
-  struct fde f;
-  f.fd = fd;
-  struct hash_elem *f_elem = hash_find (&t->fd_hashmap, &f.elem);
+  struct file *f = process_get_file(fd);
+  if (f == NULL)
+    return -1;
 
-  if (f_elem == NULL) {
-    return ERROR;
-  }
-
-  struct fde *file = hash_entry (f_elem, struct fde, elem);
-  int file_len = file_length (file->file);
+  int file_len = file_length (f);
 
   if (file_len == 0) {
     return ERROR;
@@ -57,14 +52,14 @@ mmap (int fd, void *addr)
   }
 
   upage = addr;
-  struct file *file_copy = file_reopen (file->file);
+  struct file *file_copy = file_reopen (f);
   if (file_copy == NULL) {
     return ERROR;
   }
 
   struct mmap *mmap = mmap_init (file_copy, addr, file_len);
   if (mmap == NULL) {
-    file_close (file->file);
+    file_close (f);
     return ERROR;
   }
 
