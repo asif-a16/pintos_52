@@ -13,51 +13,19 @@ static struct hash frame_table;
 static struct list eviction_queue;
 static struct list_elem *cur;
 
-bool frame_init (void)
-{
-  lock_init (&ft_lock);
-  return hash_init (&frame_table, frame_hash, frame_cmp, NULL);
-}
-
-/* Allocates a new frame for a user page, adds it to the frame table, 
-   and the eviction queue. Returns the frame's kernel address or NULL 
-   if no free frame is available. */
-void *
-frame_allocate(void *upage, bool evictable)
-{
-  // Allocate a physical page from the user pool, zeroed on allocation
-  void *kpage = palloc_get_page (PAL_USER | PAL_ZERO);
-  if (kpage == NULL) {
-    return NULL;
-  }
-
-  // Allocate and initialize a new frame table element
-  struct ft_elem *f = malloc (sizeof (struct ft_elem));
-  f->kpage = kpage;         // Kernel virtual address of the frame
-  f->upage = upage;         // User virtual address associated with the frame
-  f->owner = thread_current (); // Thread owning this frame
-  f->evictable = evictable; // Frame's evictability status
-
-  // Add frame to the eviction queue and frame table
-  list_push_back (&eviction_queue, &f->evict_elem);
-  hash_insert (&frame_table, &f->table_elem);
-
-  return kpage; // Return the kernel address of the allocated frame
-}
-
-unsigned
+static unsigned
 frame_hash (const struct hash_elem *e, void *aux UNUSED)
 {
   return hash_ptr (hash_entry (e, struct ft_elem, table_elem)->kpage);
 }
 
-bool
+static bool
 frame_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
   return hash_entry (a, struct ft_elem, table_elem)->kpage < hash_entry (b, struct ft_elem, table_elem)->kpage;
 }
 
-void
+static void
 frame_delete (struct ft_elem *f)
 {
   list_remove (&f->evict_elem);
@@ -67,23 +35,6 @@ frame_delete (struct ft_elem *f)
     *cur = f->evict_elem;
   }
   free (f);
-}
-
-void
-frame_free (void *kpage)
-{
-  struct ft_elem t;
-  t.kpage = kpage;
-  struct ft_elem *f = hash_entry (hash_find (&frame_table, &t.table_elem), struct ft_elem, table_elem);
-  pagedir_clear_page (f->owner->pagedir, f->upage);
-
-  frame_delete (f);
-}
-
-bool
-frame_install (void *upage, void *kpage, bool writable)
-{
-  return pagedir_set_page (thread_current ()->pagedir, upage, kpage, writable);
 }
 
 static void
@@ -96,7 +47,7 @@ inc_eviction_queue (void)
   cur = list_next (cur);
 }
 
-void
+static void
 frame_evict (void)
 {
   while (true) {
@@ -131,4 +82,59 @@ frame_evict (void)
       }
     }
   }
+}
+
+bool frame_init (void)
+{
+  list_init (&eviction_queue);
+  lock_init (&ft_lock);
+  cur = NULL;
+  return hash_init (&frame_table, frame_hash, frame_cmp, NULL);
+}
+
+/* Allocates a new frame for a user page, adds it to the frame table, 
+   and the eviction queue. Returns the frame's kernel address or NULL 
+   if no free frame is available. */
+void *
+frame_allocate(void *upage, bool evictable)
+{
+  // Allocate a physical page from the user pool, zeroed on allocation
+  void *kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+  if (kpage == NULL) {
+    frame_evict ();
+    kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+    if (kpage == NULL) {
+      return NULL;
+    }
+  }
+
+  // Allocate and initialize a new frame table element
+  struct ft_elem *f = malloc (sizeof (struct ft_elem));
+  f->kpage = kpage;             // Kernel virtual address of the frame
+  f->upage = upage;             // User virtual address associated with the frame
+  f->owner = thread_current (); // Thread owning this frame
+  f->evictable = evictable;     // Frame's evictability status
+
+  // Add frame to the eviction queue and frame table
+  list_push_back (&eviction_queue, &f->evict_elem);
+  hash_insert (&frame_table, &f->table_elem);
+
+  return kpage; // Return the kernel address of the allocated frame
+}
+
+void
+frame_free (void *kpage)
+{
+  struct ft_elem t;
+  t.kpage = kpage;
+  struct ft_elem *f = hash_entry (hash_find (&frame_table, &t.table_elem), struct ft_elem, table_elem);
+  pagedir_clear_page (f->owner->pagedir, f->upage);
+
+  frame_delete (f);
+}
+
+bool
+frame_install (void *upage, void *kpage, bool writable)
+{
+  return pagedir_set_page (thread_current ()->pagedir, upage, kpage, writable);
 }

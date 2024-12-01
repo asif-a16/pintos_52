@@ -35,7 +35,7 @@ mmap (int fd, void *addr)
 
   struct file *f = process_get_file(fd);
   if (f == NULL)
-    return -1;
+    return ERROR;
 
   int file_len = file_length (f);
 
