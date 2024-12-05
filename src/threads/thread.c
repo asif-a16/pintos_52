@@ -17,6 +17,7 @@
 #include "vm/frame.h"
 #include "vm/page.h"
 #include "vm/mmap.h"
+#include "devices/swap.h"
 
 #include <hash.h>
 #include "filesys/file.h"
@@ -242,6 +243,7 @@ thread_start (void)
     if (!hash_init(&cur->mmap_table, mmap_hash, mmap_cmp, NULL)) {
       PANIC ("Unable to initalise mmap for OS.");
     }
+    swap_init ();
   #endif
   
   /* Create the idle thread. */
@@ -435,12 +437,11 @@ thread_create (const char *name, int priority,
   sf->ebp = 0;
 
   #ifdef USERPROG
-    if (!hash_init (&cur->child_pcrs, pcr_hash, pcr_hash_cmp, NULL) 
-      || !hash_init (&cur->fd_hashmap, fd_hash, fd_hash_compare, NULL)
-      || !hash_init (&cur->spt, spt_hash, spt_cmp, NULL)
-      || !hash_init(&cur->mmap_table, mmap_hash, mmap_cmp, NULL)) {
-      return TID_ERROR;
-    }
+  if (!hash_init (&t->fd_hashmap, fd_hash, fd_hash_compare, NULL)
+      || !hash_init (&t->child_pcrs, pcr_hash, pcr_hash_cmp, NULL)
+      || !hash_init (&t->spt, spt_hash, spt_cmp, NULL)
+      || !hash_init (&t->mmap_table, mmap_hash, mmap_cmp, NULL))
+    return TID_ERROR;
   #endif
 
   intr_set_level (old_level);

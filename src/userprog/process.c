@@ -223,7 +223,6 @@ struct file *process_get_file(int fd)
   return fde->file;
 }
 
-
 /* Free the current process's resources. */
 void
 process_exit (void)

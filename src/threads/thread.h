@@ -136,7 +136,15 @@ struct thread
    Controlled by kernel command-line option "mlfqs". */
 extern bool thread_mlfqs;
 
-#ifdef USERPROG
+/* File descriptor entry (fde) for managing open files in a process */
+  struct fde {
+    int fd;                   // Unique file descriptor for this process
+    struct file *file;        // Pointer to the (shared) file structure
+    struct hash_elem elem;    // Hash table element for fd_hashmap
+  };
+
+
+// #ifdef USERPROG
   /* PCR (Parent-Child Relationship): Manages shared data and synchronization 
     between a parent process and its child. */
   struct pcr
@@ -153,19 +161,12 @@ extern bool thread_mlfqs;
                                editing the pcr. */
   };
 
-  /* File descriptor entry (fde) for managing open files in a process */
-  struct fde {
-    int fd;                   // Unique file descriptor for this process
-    struct file *file;        // Pointer to the (shared) file structure
-    struct hash_elem elem;    // Hash table element for fd_hashmap
-  };
-
   struct pcr *pcr_init (tid_t);
   struct pcr *get_relation (tid_t, struct hash *);
   unsigned pcr_hash (const struct hash_elem *, void * UNUSED);
   bool pcr_hash_cmp (const struct hash_elem *, const struct hash_elem *, void * UNUSED);
   void free_pcr (struct hash_elem *, void * UNUSED);
-#endif
+// #endif
 
 void thread_init (void);
 void thread_start (void);
