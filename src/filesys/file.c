@@ -150,8 +150,8 @@ file_length (struct file *file)
 {
   lock_acquire(&fs_global_lock);
   ASSERT (file != NULL);
-  return inode_length (file->inode);
   lock_release(&fs_global_lock);
+  return inode_length (file->inode);
 }
 
 /* Sets the current position in FILE to NEW_POS bytes from the
