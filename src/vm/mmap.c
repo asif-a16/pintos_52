@@ -25,6 +25,9 @@ mmap_init (struct file *f, void *uaddr, long file_length)
   return mmap;
 }
 
+/* Maps the file identified by fd into the process's virtual address space,
+   starting at the specified addr, with the file's contents mapped to consecutive
+   virtual pages. */
 mapid_t
 mmap (int fd, void *addr)
 {
@@ -44,6 +47,8 @@ mmap (int fd, void *addr)
   }
 
   int page_num = ((size_t) pg_round_up ((const void *) file_len) / PGSIZE);
+
+  /* Verifies that each address to be mapped is not already occupied or mapped. */
   void *upage;
   int i = 0;
   for (upage = addr; i < page_num; i++, upage += PGSIZE) {
@@ -80,6 +85,7 @@ mmap (int fd, void *addr)
 
     struct hash_elem *e = hash_replace (&t->spt, &spt_elem->elem);
     if (e != NULL) {
+      /* Free the existing SPT entry if it was replaced. */
       struct spt_elem *entry = hash_entry (e, struct spt_elem, elem);
       free (entry);
     }
@@ -103,6 +109,7 @@ free_mmap_components (struct mmap *m)
   for (upage = m->uaddr; i < page_num; i++, upage += PGSIZE) {
     struct spt_elem *spt_elem = spt_elem_lookup (t, upage);
     if (spt_elem != NULL) {
+      /* If the page is dirty, write it back to the file. */
       if (pagedir_is_dirty (t->pagedir, upage)) {
         lock_acquire (&spt_elem->lock);
         file_seek (m->file, spt_elem->offset);
@@ -121,6 +128,8 @@ free_mmap_components (struct mmap *m)
   file_close (m->file);
 }
 
+/* Unmaps the mapping identified by mapid, which must be a valid,
+   active mapping ID returned by mmap for the same process. */
 void
 munmap (mapid_t mapid)
 {
