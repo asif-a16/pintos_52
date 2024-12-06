@@ -178,6 +178,11 @@ page_fault (struct intr_frame *f)
 
   void *kpage = frame_allocate(upage, true);
 
+  /* Pin the frame to prevent eviction during loading. */
+  struct ft_elem *frame = get_frame(kpage);
+  ASSERT(frame != NULL);
+  frame->is_pinned = true;
+
   switch (entry->type) {
     case FILE:
     case MMAP:
@@ -185,6 +190,7 @@ page_fault (struct intr_frame *f)
       /* Ensure the entire page is read from the file. Exit on failure. */
       if (file_read(entry->file, kpage, entry->read_bytes) != 
           (int)entry->read_bytes) {
+        frame->is_pinned = false;
         lock_release(&entry->lock);
         lock_release(&ft_lock);
         exit(-1);
@@ -202,6 +208,7 @@ page_fault (struct intr_frame *f)
   }
 
   bool success = frame_install(upage, kpage, entry->writable);
+  frame->is_pinned = false;
 
   lock_release(&entry->lock);
   lock_release(&ft_lock);
