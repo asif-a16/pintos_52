@@ -150,8 +150,6 @@ struct ft_elem *get_frame(void *kpage) {
 void
 frame_free (void *kpage)
 {
-  struct ft_elem t;
-  t.kpage = kpage;
   struct ft_elem *f = get_frame(kpage);
   pagedir_clear_page (f->owner->pagedir, f->upage);
 

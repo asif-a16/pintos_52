@@ -24,5 +24,6 @@ bool frame_init (void);
 void *frame_allocate (void *upage, bool evictable);
 void frame_free (void *kpage);
 bool frame_install (void *upage, void *kpage, bool writable);
+struct ft_elem *get_frame(void *kpage);
 
 #endif
