@@ -593,7 +593,6 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp) 
 {
-  uint8_t *kpage;
   bool success = false;
 
   uint8_t *upage = ((uint8_t *) PHYS_BASE) - PGSIZE;  
@@ -608,18 +607,26 @@ setup_stack (void **esp)
   hash_insert(&thread_current ()->spt, &spte->elem); 
 
   lock_acquire (&ft_lock);
-  kpage = frame_allocate (upage);
+  uint8_t *kpage = frame_allocate (upage);
 
-  if (kpage != NULL) 
-    {
-      success = frame_install(upage, kpage, true);
-      if (success) {
-        *esp = PHYS_BASE;  // Set stack pointer to top of user memory
-      }
-      else {
-        frame_free (kpage);
-      }
+  struct ft_elem *ft_elem = get_frame(kpage);
+  if (ft_elem == NULL) {
+    lock_release(&ft_lock);
+    return false;
+  }
+
+  if (kpage != NULL) {
+    ft_elem->is_pinned = true;
+    success = frame_install(upage, kpage, true);
+    ft_elem->is_pinned = false;
+    
+    if (success) {
+      *esp = PHYS_BASE;  // Set stack pointer to top of user memory
     }
+    else {
+      frame_free (kpage);
+    }
+  }
 
   lock_release (&ft_lock);
   return success;
