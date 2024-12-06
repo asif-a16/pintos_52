@@ -40,12 +40,21 @@ stack_grow (void *fault_addr)
     return false;
   }
 
+  struct ft_elem *ft_elem = get_frame(upage);
+  if (ft_elem == NULL) {
+    lock_release(&ft_lock);
+    return false;
+  }
+
+  ft_elem->is_pinned = true; // Pin the frame during the stack growth operation.
+
   bool success = frame_install (upage, kpage, true);
 
   if (!success) {
     frame_free (kpage);
   }
 
+  ft_elem->is_pinned = false; 
   lock_release (&ft_lock);
   return success;
 }
