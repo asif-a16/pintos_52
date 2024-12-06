@@ -93,7 +93,6 @@ frame_evict (void)
   }
 }
 
-
 bool frame_init (void)
 {
   list_init (&eviction_queue);
@@ -134,12 +133,26 @@ frame_allocate(void *upage, bool evictable)
   return kpage; // Return the kernel address of the allocated frame
 }
 
+/* Retrieves the frame table entry for a given kernel page. 
+   Returns a pointer to the frame entry, or NULL if not found. */
+struct ft_elem *get_frame(void *kpage) {
+  struct ft_elem temp;
+  temp.kpage = kpage; // Temporary element for lookup
+
+  struct hash_elem *e = hash_find(&frame_table, &temp.table_elem);
+  if (e == NULL) {
+    return NULL; // Frame not found
+  }
+
+  return hash_entry(e, struct ft_elem, table_elem);
+}
+
 void
 frame_free (void *kpage)
 {
   struct ft_elem t;
   t.kpage = kpage;
-  struct ft_elem *f = hash_entry (hash_find (&frame_table, &t.table_elem), struct ft_elem, table_elem);
+  struct ft_elem *f = get_frame(kpage);
   pagedir_clear_page (f->owner->pagedir, f->upage);
 
   frame_delete (f);
