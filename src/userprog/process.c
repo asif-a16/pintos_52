@@ -48,9 +48,12 @@ process_execute (const char *file_name)
 
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
+  lock_acquire(&ft_lock);
   fn_copy = palloc_get_page (0);
-  if (fn_copy == NULL)
+  lock_release(&ft_lock);
+  if (fn_copy == NULL) {
     return TID_ERROR;
+  }
   strlcpy (fn_copy, file_name, PGSIZE);
 
   strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
@@ -58,8 +61,9 @@ process_execute (const char *file_name)
 
   /* Create a new thread with fn (the first argument) as its name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
-  if (tid == TID_ERROR)
+  if (tid == TID_ERROR) {
     palloc_free_page (fn_copy);
+  }
   else {
     /* Set up parent child relationship */
     struct thread *cur = thread_current ();
