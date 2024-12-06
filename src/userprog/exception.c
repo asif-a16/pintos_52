@@ -153,44 +153,60 @@ page_fault (struct intr_frame *f)
   user = (f->error_code & PF_U) != 0;
 
   if (!not_present) {
-   exit(-1);
+    exit(-1);
   }
- 
+
   if (user && !is_user_vaddr(fault_addr)) {
-   exit(-1);
+    exit(-1);
   }
- 
+
+  /* Get the user page address and corresponding supplemental page entry. */
   void *upage = pg_round_down(fault_addr);
-  struct spt_elem *entry = spt_elem_lookup(thread_current (), upage);
- 
+  struct spt_elem *entry = spt_elem_lookup(thread_current(), upage);
+
   if (entry == NULL) {
-    if (is_stack_access(fault_addr, f->esp)) {
-      if (!stack_grow (fault_addr)) {
-          exit(-1);
-      }
-    } else {
+    /* Handle stack growth if necessary. */
+    if (!is_stack_access(fault_addr, f->esp) || !stack_grow(fault_addr)) {
       exit(-1);
     }
-  } else {
-    lock_acquire (&ft_lock);
-    lock_acquire (&entry->lock);
-    void *kpage = frame_allocate(upage, true);
-    if (entry->type == FILE || entry->type == MMAP) {
-      file_seek (entry->file, entry->offset);
-      if (file_read (entry->file, kpage, entry->read_bytes) != (int) entry->read_bytes) {
+    return; // Exit early if stack growth handled the fault.
+  }
+
+  /* Handle loading the page. */
+  lock_acquire(&ft_lock);
+  lock_acquire(&entry->lock);
+
+  void *kpage = frame_allocate(upage, true);
+
+  switch (entry->type) {
+    case FILE:
+    case MMAP:
+      file_seek(entry->file, entry->offset);
+      /* Ensure the entire page is read from the file. Exit on failure. */
+      if (file_read(entry->file, kpage, entry->read_bytes) != 
+          (int)entry->read_bytes) {
+        lock_release(&entry->lock);
+        lock_release(&ft_lock);
         exit(-1);
       }
-    }
-    else if (entry->type == SWAP) {
-      swap_in (kpage, entry->slot);
-      swap_drop (entry->slot);
-    }
+      break;
 
-    bool success = frame_install (upage, kpage, entry->writable);
-    lock_release (&entry->lock);
-    lock_release (&ft_lock);
-    if (!success) {
-      exit(-1);
-    }
+    case SWAP:
+      swap_in(kpage, entry->slot);
+      swap_drop(entry->slot);
+      break;
+
+    default:
+      /* Should never happen. */
+      NOT_REACHED();
+  }
+
+  bool success = frame_install(upage, kpage, entry->writable);
+
+  lock_release(&entry->lock);
+  lock_release(&ft_lock);
+
+  if (!success) {
+    exit(-1);
   }
 } 
