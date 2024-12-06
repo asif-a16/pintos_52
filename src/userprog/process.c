@@ -608,7 +608,7 @@ setup_stack (void **esp)
   hash_insert(&thread_current ()->spt, &spte->elem); 
 
   lock_acquire (&ft_lock);
-  kpage = frame_allocate (upage, true);
+  kpage = frame_allocate (upage);
 
   if (kpage != NULL) 
     {

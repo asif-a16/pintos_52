@@ -33,28 +33,18 @@ stack_grow (void *fault_addr)
   hash_insert (&thread_current ()->spt, &spt_elem->elem);
   
   lock_acquire (&ft_lock);
-  void *kpage = frame_allocate (upage, true);
+  void *kpage = frame_allocate (upage);
 
   if (kpage == NULL) {
     lock_release (&ft_lock);
     return false;
   }
 
-  struct ft_elem *ft_elem = get_frame(upage);
-  if (ft_elem == NULL) {
-    lock_release(&ft_lock);
-    return false;
-  }
-
-  ft_elem->is_pinned = true; // Pin the frame during the stack growth operation.
-
   bool success = frame_install (upage, kpage, true);
 
   if (!success) {
     frame_free (kpage);
   }
-
-  ft_elem->is_pinned = false; 
   lock_release (&ft_lock);
   return success;
 }

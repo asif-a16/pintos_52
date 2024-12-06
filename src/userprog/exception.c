@@ -176,7 +176,7 @@ page_fault (struct intr_frame *f)
   lock_acquire(&ft_lock);
   lock_acquire(&entry->lock);
 
-  void *kpage = frame_allocate(upage, true);
+  void *kpage = frame_allocate(upage);
 
   /* Pin the frame to prevent eviction during loading. */
   struct ft_elem *frame = get_frame(kpage);
