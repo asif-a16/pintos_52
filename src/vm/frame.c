@@ -114,6 +114,8 @@ frame_allocate(void *upage, bool evictable)
   f->upage = upage;             // User virtual address associated with the frame
   f->owner = thread_current (); // Thread owning this frame
   f->evictable = evictable;     // Frame's evictability status
+  f->is_pinned = false;         // Whether the frame is pinned
+
 
   // Add frame to the eviction queue and frame table
   list_push_back (&eviction_queue, &f->evict_elem);

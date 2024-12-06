@@ -12,6 +12,7 @@ struct ft_elem
   void *upage;
   struct thread *owner;
   bool evictable;
+  bool is_pinned;
 
   struct hash_elem table_elem;
   struct list_elem evict_elem;
