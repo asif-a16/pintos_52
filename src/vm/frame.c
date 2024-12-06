@@ -52,37 +52,47 @@ frame_evict (void)
 {
   while (true) {
     inc_eviction_queue ();
-    struct ft_elem *f = list_entry (cur, struct ft_elem, evict_elem);
-    if (f->evictable) {
-      if (pagedir_is_accessed (f->owner->pagedir, f->upage) || pagedir_is_accessed (f->owner->pagedir, f->kpage)) {
-        pagedir_set_accessed (f->owner->pagedir, f->upage, false);
-        pagedir_set_accessed (f->owner->pagedir, f->kpage, false);
-      } else {
-        bool is_writable_and_dirty = pagedir_is_writable (f->owner->pagedir, f->upage) &&
-                                     (pagedir_is_dirty (f->owner->pagedir, f->upage) || pagedir_is_dirty (f->owner->pagedir, f->kpage));
-        pagedir_clear_page (f->owner->pagedir, f->upage);
-        
-        if (is_writable_and_dirty) {
-          struct spt_elem *entry = spt_elem_lookup (f->owner, f->upage);
-          lock_acquire (&entry->lock);
+    struct ft_elem *f = list_entry(cur, struct ft_elem, evict_elem);
 
-          if (entry->type == MMAP) {
-            file_seek (entry->file, entry->offset);
-            file_write (entry->file, f->kpage, entry->read_bytes);
-          } else {
-            size_t slot = swap_out (f->kpage);
-            entry->type = SWAP;
-            entry->slot = slot;
-            entry->writable = true;
-          }
-          lock_release (&entry->lock);
+    // Skip pinned frames
+    if (!f->evictable || f->is_pinned) {
+      continue;
+    }
+
+    if (pagedir_is_accessed(f->owner->pagedir, f->upage) ||
+        pagedir_is_accessed(f->owner->pagedir, f->kpage)) {
+      // Second-chance: Clear accessed bits and give the frame another chance
+      pagedir_set_accessed(f->owner->pagedir, f->upage, false);
+      pagedir_set_accessed(f->owner->pagedir, f->kpage, false);
+    } else {
+      // Evict the frame
+      bool is_writable_and_dirty =
+          pagedir_is_writable(f->owner->pagedir, f->upage) &&
+          (pagedir_is_dirty(f->owner->pagedir, f->upage) ||
+           pagedir_is_dirty(f->owner->pagedir, f->kpage));
+      pagedir_clear_page(f->owner->pagedir, f->upage);
+
+      if (is_writable_and_dirty) {
+        struct spt_elem *entry = spt_elem_lookup(f->owner, f->upage);
+        lock_acquire(&entry->lock);
+
+        if (entry->type == MMAP) {
+          file_seek(entry->file, entry->offset);
+          file_write(entry->file, f->kpage, entry->read_bytes);
+        } else {
+          size_t slot = swap_out(f->kpage);
+          entry->type = SWAP;
+          entry->slot = slot;
+          entry->writable = true;
         }
-        frame_delete (f);
-        return;
+        lock_release(&entry->lock);
       }
+      frame_delete(f);
+      return;
     }
   }
 }
+
 
 bool frame_init (void)
 {
