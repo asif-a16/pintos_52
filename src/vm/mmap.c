@@ -139,25 +139,31 @@ free_mmap_components (struct mmap *m)
 
 /* Unmaps the mapping identified by mapid, which must be a valid,
    active mapping ID returned by mmap for the same process. */
-void
-munmap (mapid_t mapid)
-{
+void 
+munmap(mapid_t mapid) {
   struct thread *t = thread_current();
+
+  lock_acquire(&t->spt_lock); // Lock SPT for modification
   struct mmap m;
   struct hash_elem *e;
+
   m.mapid = mapid;
-  e = hash_find (&t->mmap_table, &m.elem);
+  e = hash_find(&t->mmap_table, &m.elem);
   if (e == NULL) {
+    lock_release(&t->spt_lock);
     return;
   }
 
-  struct mmap *target_mmap = hash_entry (e, struct mmap, elem);
+  struct mmap *target_mmap = hash_entry(e, struct mmap, elem);
   if (target_mmap == NULL) {
+    lock_release(&t->spt_lock);
     return;
   }
-  free_mmap_components (target_mmap);
-  hash_delete (&t->mmap_table, &target_mmap->elem);
-  free (target_mmap);
+
+  free_mmap_components(target_mmap);
+  hash_delete(&t->mmap_table, &target_mmap->elem);
+  free(target_mmap);
+  lock_release(&t->spt_lock);
 }
 
 unsigned
@@ -169,7 +175,8 @@ mmap_hash (const struct hash_elem *e, void *aux UNUSED)
 bool
 mmap_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSED)
 {
-  return hash_entry (a, struct mmap, elem)->mapid < hash_entry (b, struct mmap, elem)->mapid;
+  return hash_entry (a, struct mmap, elem)->mapid 
+       < hash_entry (b, struct mmap, elem)->mapid;
 };
 
 void
