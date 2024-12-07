@@ -50,7 +50,7 @@ mmap (int fd, void *addr) {
   int page_num = ((size_t) pg_round_up((const void *) file_len) / PGSIZE);
 
   // Verify addresses are not occupied or mapped
-  lock_acquire(&t->spt_lock); // Lock SPT for modification
+  lock_acquire(&t->spt_lock);
   void *upage;
   int i = 0;
   for (upage = addr; i < page_num; i++, upage += PGSIZE) {
@@ -104,37 +104,42 @@ mmap (int fd, void *addr) {
   }
 
   t->mapid_counter++;
-  lock_release(&t->spt_lock); // Unlock SPT after modification
+  lock_release(&t->spt_lock);
   return mmap->mapid;
 }
 
 static void
-free_mmap_components (struct mmap *m)
-{
-  struct thread *t = thread_current ();
-  int page_num = ((size_t) pg_round_up ((const void *) m->file_length) / PGSIZE);
+free_mmap_components(struct mmap *m) {
+  struct thread *t = thread_current();
+  int page_num = ((size_t) pg_round_up((const void *) m->file_length) / PGSIZE);
   void *upage;
   int i = 0;
+
   for (upage = m->uaddr; i < page_num; i++, upage += PGSIZE) {
-    struct spt_elem *spt_elem = spt_elem_lookup (t, upage);
+    struct spt_elem *spt_elem = spt_elem_lookup(t, upage);
     if (spt_elem != NULL) {
-      /* If the page is dirty, write it back to the file. */
-      if (pagedir_is_dirty (t->pagedir, upage)) {
-        lock_acquire (&spt_elem->lock);
-        file_seek (m->file, spt_elem->offset);
-        file_write (m->file, upage, spt_elem->read_bytes);
-        lock_release (&spt_elem->lock);
+      lock_acquire(&spt_elem->lock);
+
+      // Write back dirty pages
+      if (pagedir_is_dirty(t->pagedir, upage)) {
+        file_seek(m->file, spt_elem->offset);
+        file_write(m->file, upage, spt_elem->read_bytes);
       }
-      if (pagedir_get_page (t->pagedir, upage) != NULL) {
-        lock_acquire (&ft_lock);
-        frame_free (pagedir_get_page (t->pagedir, upage));
-        lock_release (&ft_lock);
+
+      // Free frame if mapped
+      if (pagedir_get_page(t->pagedir, upage) != NULL) {
+        lock_acquire(&ft_lock);
+        frame_free(pagedir_get_page(t->pagedir, upage));
+        lock_release(&ft_lock);
       }
-      hash_delete (&t->spt, &spt_elem->elem);
-      free (spt_elem);
+
+      lock_release(&spt_elem->lock);
+      hash_delete(&t->spt, &spt_elem->elem);
+      free(spt_elem);
     }
   }
-  file_close (m->file);
+
+  file_close(m->file);
 }
 
 /* Unmaps the mapping identified by mapid, which must be a valid,
