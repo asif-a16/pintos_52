@@ -83,7 +83,7 @@ frame_evict (void)
           size_t slot = swap_out(f->kpage);
           entry->type = SWAP;
           entry->slot = slot;
-          entry->writable = true;
+          entry->is_writable = true;
         }
         lock_release(&entry->lock);
       }

@@ -207,7 +207,7 @@ page_fault (struct intr_frame *f)
       NOT_REACHED();
   }
 
-  bool success = frame_install(upage, kpage, entry->writable);
+  bool success = frame_install(upage, kpage, entry->is_writable);
   frame->is_pinned = false;
 
   lock_release(&entry->lock);

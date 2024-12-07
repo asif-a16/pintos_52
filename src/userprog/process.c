@@ -567,7 +567,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       /* Set SPTE properties: file, bytes to read, and writable flag. */
       spte->file = file;
       spte->read_bytes = page_read_bytes;
-      spte->writable = writable;
+      spte->is_writable = writable;
 
       spte->type = FILE;
       spte->offset = ofs; // Set the file offset for reading the page.

@@ -6,27 +6,29 @@
 #include "threads/synch.h"
 #include "threads/thread.h"
 
+/* Types of supplemental page table entries. */
 enum spt_elem_type
 {
   FILE,
-  ZERO,
-  SWAP,
-  MMAP
+  ZERO,   /* Zero-initialized page. */
+  SWAP,   /* Swapped-out page. */
+  MMAP    /* Memory-mapped file page. */
 };
 
+/* Supplemental page table entry structure. */
 struct spt_elem
 {
-  void *upage;
-  bool writable;
-  enum spt_elem_type type;
-  struct lock lock;
+  void *upage;              /* User virtual address. */
+  bool is_writable;
+  enum spt_elem_type type;  /* Type of the page */
+  struct lock lock;         /* Lock for synchronizing access to this entry. */
 
   uint32_t read_bytes;
-  struct file *file;
-  off_t offset;
+  struct file *file;        /* File associated with the page. */
+  off_t offset;             /* Offset in the file for this page. */
 
-  size_t slot;
-  struct hash_elem elem;
+  size_t slot;              /* Swap slot if the page is swapped out. */
+  struct hash_elem elem;    /* Hash table element for the SPT. */
 };
 
 struct spt_elem *spt_elem_init (void *upage);

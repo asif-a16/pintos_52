@@ -79,7 +79,7 @@ mmap (int fd, void *addr)
     }
     spt_elem->file = file_copy;
     spt_elem->read_bytes = page_read_bytes;
-    spt_elem->writable = true;
+    spt_elem->is_writable = true;
     spt_elem->type = MMAP;
     spt_elem->offset = offset;
 
