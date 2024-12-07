@@ -126,6 +126,7 @@ struct thread
     struct hash mmap_table;     /* Hash map for memory mapped files. */ 
 
     struct hash spt;          /* Supplementary Page Table. */
+    struct lock spt_lock;     /* Lock to synchronize access to the SPT */
     
     /* Owned by thread.c. */
     unsigned magic;                     /* Detects stack overflow. */
