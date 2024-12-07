@@ -29,43 +29,49 @@ mmap_init (struct file *f, void *uaddr, long file_length)
    starting at the specified addr, with the file's contents mapped to consecutive
    virtual pages. */
 mapid_t
-mmap (int fd, void *addr)
-{
-  struct thread *t = thread_current ();
-  if (addr == ADDR_ZERO || pg_ofs (addr) != ZERO_BYTES || fd <= 1) {
+mmap (int fd, void *addr) {
+  struct thread *t = thread_current();
+
+  // Validate parameters
+  if (addr == ADDR_ZERO || pg_ofs(addr) != ZERO_BYTES || fd <= 1) {
     return ERROR;
   }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL)
+  if (f == NULL) {
     return ERROR;
+  }
 
-  int file_len = file_length (f);
-
+  int file_len = file_length(f);
   if (file_len == 0) {
     return ERROR;
   }
 
-  int page_num = ((size_t) pg_round_up ((const void *) file_len) / PGSIZE);
+  int page_num = ((size_t) pg_round_up((const void *) file_len) / PGSIZE);
 
-  /* Verifies that each address to be mapped is not already occupied or mapped. */
+  // Verify addresses are not occupied or mapped
+  lock_acquire(&t->spt_lock); // Lock SPT for modification
   void *upage;
   int i = 0;
   for (upage = addr; i < page_num; i++, upage += PGSIZE) {
-    if (spt_elem_lookup (t, upage) != NULL || pagedir_get_page (t->pagedir, upage) != NULL) {
+    if (spt_elem_lookup(t, upage) != NULL || pagedir_get_page(t->pagedir, upage) != NULL) {
+      lock_release(&t->spt_lock);
       return ERROR;
     }
   }
 
+  // Prepare file copy and initialize mappings
   upage = addr;
-  struct file *file_copy = file_reopen (f);
+  struct file *file_copy = file_reopen(f);
   if (file_copy == NULL) {
+    lock_release(&t->spt_lock);
     return ERROR;
   }
 
-  struct mmap *mmap = mmap_init (file_copy, addr, file_len);
+  struct mmap *mmap = mmap_init(file_copy, addr, file_len);
   if (mmap == NULL) {
-    file_close (f);
+    file_close(f);
+    lock_release(&t->spt_lock);
     return ERROR;
   }
 
@@ -73,21 +79,23 @@ mmap (int fd, void *addr)
   off_t offset = 0;
   while (read_bytes > 0) {
     size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
-    struct spt_elem *spt_elem = spt_elem_init (upage);
+    struct spt_elem *spt_elem = spt_elem_init(upage);
     if (spt_elem == NULL) {
+      lock_release(&t->spt_lock);
       return ERROR;
     }
+
+    // Initialize SPT entry
     spt_elem->file = file_copy;
     spt_elem->read_bytes = page_read_bytes;
     spt_elem->is_writable = true;
     spt_elem->type = MMAP;
     spt_elem->offset = offset;
 
-    struct hash_elem *e = hash_replace (&t->spt, &spt_elem->elem);
+    struct hash_elem *e = hash_replace(&t->spt, &spt_elem->elem);
     if (e != NULL) {
-      /* Free the existing SPT entry if it was replaced. */
-      struct spt_elem *entry = hash_entry (e, struct spt_elem, elem);
-      free (entry);
+      struct spt_elem *entry = hash_entry(e, struct spt_elem, elem);
+      free(entry);
     }
 
     read_bytes -= page_read_bytes;
@@ -96,6 +104,7 @@ mmap (int fd, void *addr)
   }
 
   t->mapid_counter++;
+  lock_release(&t->spt_lock); // Unlock SPT after modification
   return mmap->mapid;
 }
 
