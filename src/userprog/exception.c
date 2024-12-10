@@ -5,6 +5,11 @@
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 #include "syscall.h"
+#include "vm/frame.h"
+#include "vm/page.h"
+#include "vm/stack_growth.h"
+#include "threads/vaddr.h"
+#include "devices/swap.h"
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -122,7 +127,6 @@ static void
 page_fault (struct intr_frame *f) 
 {
   bool not_present;  /* True: not-present page, false: writing r/o page. */
-  bool write;        /* True: access was write, false: access was read. */
   bool user;         /* True: access by user, false: access by kernel. */
   void *fault_addr;  /* Fault address. */
 
@@ -144,21 +148,70 @@ page_fault (struct intr_frame *f)
 
   /* Determine cause. */
   not_present = (f->error_code & PF_P) == 0;
-  write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  if (user)
-   exit(-1);
+  if (!not_present) {
+    exit(-1);
+  }
 
-  /* To implement virtual memory, delete the rest of the function
-   body, and replace it with code that brings in the page to
-   which fault_addr refers. */
-  printf ("Page fault at %p: %s error %s page in %s context.\n",
-         fault_addr,
-         not_present ? "not present" : "rights violation",
-         write ? "writing" : "reading",
-         user ? "user" : "kernel");
-  kill (f);   
+  if (user && !is_user_vaddr(fault_addr)) {
+    exit(-1);
+  }
 
+  /* Get the user page address and corresponding supplemental page entry. */
+  void *upage = pg_round_down(fault_addr);
+  struct spt_elem *entry = spt_elem_lookup(thread_current(), upage);
 
+  if (entry == NULL) {
+    /* Handle stack growth if necessary. */
+    if (!is_stack_access(fault_addr, f->esp) || !stack_grow(fault_addr)) {
+      exit(-1);
+    }
+    return; // Exit early if stack growth handled the fault.
+  }
+
+  /* Handle loading the page. */
+  lock_acquire(&ft_lock);
+  lock_acquire(&entry->lock);
+
+  void *kpage = frame_allocate(upage);
+
+  /* Pin the frame to prevent eviction during loading. */
+  struct ft_elem *frame = get_frame(kpage);
+  ASSERT(frame != NULL);
+  frame->is_pinned = true;
+
+  switch (entry->type) {
+    case FILE:
+    case MMAP:
+      file_seek(entry->file, entry->offset);
+      /* Ensure the entire page is read from the file. Exit on failure. */
+      if (file_read(entry->file, kpage, entry->read_bytes) != 
+          (int)entry->read_bytes) {
+        frame->is_pinned = false;
+        lock_release(&entry->lock);
+        lock_release(&ft_lock);
+        exit(-1);
+      }
+      break;
+
+    case SWAP:
+      swap_in(kpage, entry->slot);
+      swap_drop(entry->slot);
+      break;
+
+    default:
+      /* Should never happen. */
+      NOT_REACHED();
+  }
+
+  bool success = frame_install(upage, kpage, entry->is_writable);
+  frame->is_pinned = false;
+
+  lock_release(&entry->lock);
+  lock_release(&ft_lock);
+
+  if (!success) {
+    exit(-1);
+  }
 }

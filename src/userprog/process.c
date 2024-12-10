@@ -19,6 +19,9 @@
 #include "threads/vaddr.h"
 #include "threads/malloc.h"
 #include "userprog/syscall.h"
+#include "vm/frame.h"
+#include "vm/page.h"
+#include "vm/mmap.h"
 
 #define MAX_THREAD_NAME_LENGTH 32
 #define WORD_SIZE 4
@@ -45,9 +48,12 @@ process_execute (const char *file_name)
 
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
+  lock_acquire(&ft_lock);
   fn_copy = palloc_get_page (0);
-  if (fn_copy == NULL)
+  lock_release(&ft_lock);
+  if (fn_copy == NULL) {
     return TID_ERROR;
+  }
   strlcpy (fn_copy, file_name, PGSIZE);
 
   strlcpy (fn, file_name, MAX_THREAD_NAME_LENGTH);
@@ -55,8 +61,9 @@ process_execute (const char *file_name)
 
   /* Create a new thread with fn (the first argument) as its name. */
   tid = thread_create (fn, PRI_DEFAULT, start_process, fn_copy);
-  if (tid == TID_ERROR)
+  if (tid == TID_ERROR) {
     palloc_free_page (fn_copy);
+  }
   else {
     /* Set up parent child relationship */
     struct thread *cur = thread_current ();
@@ -220,13 +227,20 @@ struct file *process_get_file(int fd)
   return fde->file;
 }
 
-
 /* Free the current process's resources. */
 void
 process_exit (void)
 {
   struct thread *cur = thread_current ();
   uint32_t *pd;
+
+  /* Free the table holding memory mapped files. */
+  hash_destroy (&cur->mmap_table, free_mmap);
+  
+  /* Free the supplementary page table. */
+  lock_acquire (&ft_lock);
+  hash_destroy (&cur->spt, free_spt);
+  lock_release (&ft_lock);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -258,9 +272,8 @@ process_exit (void)
     lock_release (&cur->parent_pcr->lock);
   }
 
-  lock_acquire(&fs_global_lock);
+  /* Close the currently loaded exe associated with this thread. */
   file_close(cur->loaded_exe); 
-  lock_release(&fs_global_lock); 
 }
 
 /* Sets up the CPU for running user code in the current
@@ -370,9 +383,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
   process_activate ();
 
   /* Open executable file. */
-  lock_acquire(&fs_global_lock);
   file = filesys_open (file_name);
-  lock_release(&fs_global_lock);
   if (file == NULL) 
   {
     printf ("load: %s: open failed\n", file_name);
@@ -470,8 +481,6 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
 /* load() helpers. */
 
-static bool install_page (void *upage, void *kpage, bool writable);
-
 /* Checks whether PHDR describes a valid, loadable segment in
    FILE and returns true if so, false otherwise. */
 static bool
@@ -540,51 +549,40 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
   ASSERT (ofs % PGSIZE == 0);
 
   file_seek (file, ofs);
-  while (read_bytes > 0 || zero_bytes > 0) 
-    {
+  while (read_bytes > 0 || zero_bytes > 0) {
       /* Calculate how to fill this page.
          We will read PAGE_READ_BYTES bytes from FILE
          and zero the final PAGE_ZERO_BYTES bytes. */
       size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
       size_t page_zero_bytes = PGSIZE - page_read_bytes;
       
-      /* Check if virtual page already allocated */
       struct thread *t = thread_current ();
-      uint8_t *kpage = pagedir_get_page (t->pagedir, upage);
       
-      if (kpage == NULL){
-        
-        /* Get a new page of memory. */
-        kpage = palloc_get_page (PAL_USER);
-        if (kpage == NULL){
-          return false;
-        }
-        
-        /* Add the page to the process's address space. */
-        if (!install_page (upage, kpage, writable)) 
-        {
-          palloc_free_page (kpage);
-          return false; 
-        }     
-        
-      } else {
-        
-        /* Check if writable flag for the page should be updated */
-        if(writable && !pagedir_is_writable(t->pagedir, upage)){
-          pagedir_set_writable(t->pagedir, upage, writable); 
-        }
-        
+      /* Add pages to SPT. */
+      struct spt_elem *spte = spt_elem_init (upage);
+      if (spte == NULL) {
+        return false;
       }
 
-      /* Load data into the page. */
-      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes){
-        return false; 
+      /* Set SPTE properties: file, bytes to read, and writable flag. */
+      spte->file = file;
+      spte->read_bytes = page_read_bytes;
+      spte->is_writable = writable;
+
+      spte->type = FILE;
+      spte->offset = ofs; // Set the file offset for reading the page.
+
+      /* Insert the new SPTE into the hash table. Replace any existing entry. */
+      struct hash_elem *e = hash_replace (&t->spt, &spte->elem);
+      if (e != NULL) {
+        struct spt_elem *entry = hash_entry (e, struct spt_elem, elem);
+        free (entry);
       }
-      memset (kpage + page_read_bytes, 0, page_zero_bytes);
 
       /* Advance. */
       read_bytes -= page_read_bytes;
       zero_bytes -= page_zero_bytes;
+      ofs += PGSIZE; // Advance file offset by one page size.
       upage += PGSIZE;
     }
   return true;
@@ -595,37 +593,41 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp) 
 {
-  uint8_t *kpage;
   bool success = false;
 
-  kpage = palloc_get_page (PAL_USER | PAL_ZERO);
-  if (kpage != NULL) 
-    {
-      success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
-      if (success)
-        *esp = PHYS_BASE;
-      else
-        palloc_free_page (kpage);
+  uint8_t *upage = ((uint8_t *) PHYS_BASE) - PGSIZE;  
+
+  // Initialize a supplemental page table entry for the stack page
+  struct spt_elem *spte = spt_elem_init (upage);
+  if (spte == NULL) {
+    return false; 
+  }
+
+  spte->type = ZERO;  // Mark the page type as zeroed
+  hash_insert(&thread_current ()->spt, &spte->elem); 
+
+  lock_acquire (&ft_lock);
+  uint8_t *kpage = frame_allocate (upage);
+
+  struct ft_elem *ft_elem = get_frame(kpage);
+  if (ft_elem == NULL) {
+    lock_release(&ft_lock);
+    return false;
+  }
+
+  if (kpage != NULL) {
+    ft_elem->is_pinned = true;
+    success = frame_install(upage, kpage, true);
+    ft_elem->is_pinned = false;
+    
+    if (success) {
+      *esp = PHYS_BASE;  // Set stack pointer to top of user memory
     }
+    else {
+      frame_free (kpage);
+    }
+  }
+
+  lock_release (&ft_lock);
   return success;
-}
-
-/* Adds a mapping from user virtual address UPAGE to kernel
-   virtual address KPAGE to the page table.
-   If WRITABLE is true, the user process may modify the page;
-   otherwise, it is read-only.
-   UPAGE must not already be mapped.
-   KPAGE should probably be a page obtained from the user pool
-   with palloc_get_page().
-   Returns true on success, false if UPAGE is already mapped or
-   if memory allocation fails. */
-static bool
-install_page (void *upage, void *kpage, bool writable)
-{
-  struct thread *t = thread_current ();
-
-  /* Verify that there's not already a page at that virtual
-     address, then map our page there. */
-  return (pagedir_get_page (t->pagedir, upage) == NULL
-          && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }

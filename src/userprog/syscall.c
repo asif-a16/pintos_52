@@ -11,6 +11,8 @@
 #include "process.h"
 #include "threads/malloc.h"
 #include "filesys/filesys.h"
+#include "vm/page.h"
+#include "vm/mmap.h"
 
 #define MAX_SYSCALL_NUM (sizeof(syscall_table) / sizeof(syscall_func))
 #define STDIN_FILENO  0   // Standard input (stdin)
@@ -50,6 +52,8 @@ static uint32_t write_handler (uint32_t *stack_pointer);
 static uint32_t seek_handler (uint32_t *stack_pointer);
 static uint32_t tell_handler (uint32_t *stack_pointer);
 static uint32_t close_handler (uint32_t *stack_pointer);
+static uint32_t mmap_handler (uint32_t *stack_pointer);
+static uint32_t munmap_handler (uint32_t *stack_pointer);
 
 static void halt(void);
 static pid_t exec(const char *cmd_line);
@@ -81,13 +85,14 @@ static syscall_func syscall_table[] = {
   write_handler,
   seek_handler,
   tell_handler,
-  close_handler
+  close_handler,
+  mmap_handler,
+  munmap_handler
 };
 
 void
 syscall_init (void) 
 {
-  lock_init(&fs_global_lock);
   intr_register_int (0x30, 3, INTR_ON, syscall_handler, "syscall");
 }
 
@@ -198,14 +203,11 @@ create_handler(uint32_t *stack_pointer)
 static bool 
 create (const char *file, unsigned initial_size)
 {
-  if (!is_valid_user_string ((char *) file, PGSIZE * MAX_USER_PAGES))
+  if (!is_valid_user_string ((char *) file, PGSIZE * MAX_USER_PAGES)) {
     exit(CODE_ERROR);
-  
-  lock_acquire(&fs_global_lock);
-  bool if_success = filesys_create(file, initial_size);
-  lock_release(&fs_global_lock);
+  }
 
-  return if_success;
+  return filesys_create(file, initial_size);
 }
 
 static uint32_t
@@ -219,14 +221,11 @@ remove_handler(uint32_t *stack_pointer UNUSED)
 static bool
 remove (const char *file ) 
 {
-  if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES))
+  if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES)) {
     exit(CODE_ERROR);
-  
-  lock_acquire(&fs_global_lock);
-  bool if_success = filesys_remove(file);
-  lock_release(&fs_global_lock);
+  }
 
-  return if_success;
+  return filesys_remove(file);
 }
 
 static uint32_t
@@ -240,15 +239,15 @@ open_handler(uint32_t *stack_pointer UNUSED)
 static int
 open (const char *file) 
 {
-  if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES))
+  if (!is_valid_user_string((char *) file, PGSIZE * MAX_USER_PAGES)) {
     exit(CODE_ERROR);
+  }
 
-  lock_acquire(&fs_global_lock);
   struct file *f = filesys_open(file);
-  lock_release(&fs_global_lock);
   
-  if (f == NULL)
+  if (f == NULL) {
     return CODE_ERROR;
+  }
 
   struct fde *fde = malloc(sizeof(struct fde));
   if (fde == NULL) {
@@ -260,8 +259,9 @@ open (const char *file)
   fde->fd = cur->fd_next++;
   fde->file = f;
 
-  if (hash_insert(&cur->fd_hashmap, &fde->elem) != NULL)
+  if (hash_insert(&cur->fd_hashmap, &fde->elem) != NULL) {
     NOT_REACHED();
+  }
 
   return fde->fd;
 }
@@ -271,21 +271,18 @@ filesize_handler(uint32_t *stack_pointer UNUSED)
 {
   int fd = STACK_ARG(int, OFFSET_1);
 
-  return filesize (fd);
+  return filesize(fd);
 }
 
 static int 
 filesize (int fd) 
 {
   struct file *f = process_get_file(fd);
-  if (f == NULL)
+  if (f == NULL) {
     return CODE_ERROR;
+  }
 
-  lock_acquire(&fs_global_lock);
-  int file_len = file_length(f);
-  lock_release(&fs_global_lock);
-
-  return file_len;
+  return file_length(f);
 }
 
 static uint32_t
@@ -318,14 +315,11 @@ read (int fd, void *buffer, unsigned size)
   }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL)
+  if (f == NULL) {
     return CODE_ERROR;
+  }
 
-  lock_acquire(&fs_global_lock);
-  int bytes_read = file_read(f, buffer, size);
-  lock_release(&fs_global_lock);
-
-  return bytes_read;
+  return file_read(f, buffer, size);
 }
 
 static uint32_t
@@ -344,8 +338,9 @@ write_handler(uint32_t *stack_pointer)
 static int 
 write(int fd, const void *buffer, unsigned size) 
 {
-  if (!is_valid_user_buffer((void *) buffer, size, sizeof (uint8_t))) 
+  if (!is_valid_user_buffer((void *) buffer, size, sizeof (uint8_t))) {
     exit(CODE_ERROR);
+  }
   
   if (fd == STDOUT_FILENO) {
     // Writing to console (STDOUT)
@@ -354,21 +349,19 @@ write(int fd, const void *buffer, unsigned size)
   }
 
   struct file *file = process_get_file(fd);
-  if (file == NULL)
+  if (file == NULL) {
     return CODE_ERROR;
-
-  lock_acquire(&fs_global_lock);
-  int bytes_written = file_write(file, buffer, size);
-  lock_release(&fs_global_lock);
+  }
   
-  return bytes_written;
+  return file_write(file, buffer, size);
 }
 
 static uint32_t
 seek_handler(uint32_t *stack_pointer)
 {
-  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) 
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) {
     exit(CODE_ERROR);
+  }
 
   int fd = STACK_ARG(int, OFFSET_1);
   unsigned position = STACK_ARG(unsigned, OFFSET_2);
@@ -380,12 +373,14 @@ seek_handler(uint32_t *stack_pointer)
 static void
 seek (int fd, unsigned position)
 {
-  if (fd <= 1) 
+  if (fd <= 1) {
     exit(CODE_ERROR);
+  }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL)
+  if (f == NULL) {
     exit(CODE_ERROR);
+  }
 
   file_seek(f, position);
 }
@@ -401,16 +396,16 @@ tell_handler(uint32_t *stack_pointer UNUSED)
 static unsigned
 tell (int fd)
 {
-  if (fd <= 1) 
+  if (fd <= 1) {
     exit(CODE_ERROR);
+  }
 
   struct file *f = process_get_file(fd);
-  if (f == NULL)
+  if (f == NULL) {
     return CODE_ERROR;
+  }
 
-  unsigned position = file_tell(f);
-
-  return position;
+  return file_tell(f);
 }
 
 static uint32_t
@@ -434,8 +429,9 @@ close (int fd)
   fde_temp.fd = fd;
   struct hash_elem *e = hash_find(&cur->fd_hashmap, &fde_temp.elem);
 
-  if (e == NULL)
+  if (e == NULL) {
     exit(CODE_ERROR);  // Invalid file descriptor.
+  }
 
   /* Remove the fde from the hash table and free its memory. */
   struct fde *fde = hash_entry(e, struct fde, elem);
@@ -445,22 +441,48 @@ close (int fd)
   free(fde);
 }
 
+static uint32_t
+mmap_handler (uint32_t *stack_pointer) {
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) {
+    exit(CODE_ERROR);
+  }
+
+  int fd = STACK_ARG(int, OFFSET_1);
+  void *addr = STACK_ARG(void *, OFFSET_2);
+
+  return mmap(fd, addr);
+}
+
+static uint32_t
+munmap_handler (uint32_t *stack_pointer) {
+  if (!is_valid_user_buffer(stack_pointer, TWO_ARGS, ARG_SIZE)) {
+    exit(CODE_ERROR);
+  }
+
+  int mapid = STACK_ARG(int, OFFSET_1);
+
+  munmap(mapid);
+  return 0;
+}
+
 /* Verifies that a user address is non-NULL, within user space, and mapped
    in the current thread's page directory.
    Returns true if the address is valid and mapped, false otherwise. */
 static bool
 is_user_address_mapped (const void *uaddr) 
 {
-  if (uaddr == NULL) 
+  if (uaddr == NULL) {
     return false;
+  }
 
-  if (!is_user_vaddr (uaddr)) 
+  if (!is_user_vaddr (uaddr)) {
     return false;
+  }
 
   struct thread *t = thread_current ();
 
   /* Check if the address is mapped in the page directory. */
-  return pagedir_get_page (t->pagedir, uaddr) != NULL;
+  return spt_elem_lookup(t, pg_round_down (uaddr)) != NULL;
 }
 
 /* Checks if a char * pointer, intended to be a string, is valid within user space.
@@ -472,12 +494,14 @@ is_valid_user_string(const char *uaddr, int max)
 {
   for (int i = 0; i < max; i++) {
     /* Check if the address is valid at each page boundary. */
-    if (i % PGSIZE == 0 && !is_user_address_mapped(uaddr + i)) 
+    if (i % PGSIZE == 0 && !is_user_address_mapped(uaddr + i)) {
       return false;
+    }
 
     /* Check for the null terminator. */
-    if (*(uaddr + i) == '\0') 
+    if (*(uaddr + i) == '\0') {
       return true;
+    }
   }
 
   return false;
@@ -494,8 +518,9 @@ is_valid_user_buffer(void *uaddr, int num_elements, int element_size)
 
   /* Verify each page boundary within the buffer, starting from uaddr. */
   for (void *addr = uaddr; addr < end_addr; addr += PGSIZE) {
-    if (!is_user_address_mapped(addr))
+    if (!is_user_address_mapped(addr)) {
       return false;
+    }
   }
 
   /* Check the end of the buffer. */
