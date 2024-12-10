@@ -173,8 +173,8 @@ page_fault (struct intr_frame *f)
   /* Handle loading the page. */
   lock_acquire(&ft_lock);
   lock_acquire(&entry->lock);
-
-  void *kpage = frame_allocate(upage);
+  
+  void *kpage = frame_allocate(upage, entry);
 
   /* Pin the frame to prevent eviction during loading. */
   struct ft_elem *frame = get_frame(kpage);

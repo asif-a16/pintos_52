@@ -238,9 +238,7 @@ process_exit (void)
   hash_destroy (&cur->mmap_table, free_mmap);
   
   /* Free the supplementary page table. */
-  lock_acquire (&ft_lock);
   hash_destroy (&cur->spt, free_spt);
-  lock_release (&ft_lock);
 
   /* Destroy the current process's page directory and switch back
      to the kernel-only page directory. */
@@ -568,6 +566,8 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       spte->file = file;
       spte->read_bytes = page_read_bytes;
       spte->is_writable = writable;
+      spte->frame = NULL;
+      spte->is_shared = false;
 
       spte->type = FILE;
       spte->offset = ofs; // Set the file offset for reading the page.
@@ -604,10 +604,13 @@ setup_stack (void **esp)
   }
 
   spte->type = ZERO;  // Mark the page type as zeroed
+  spte->file = NULL;
+  spte->frame = NULL;
+  spte->is_shared = false;
   hash_insert(&thread_current ()->spt, &spte->elem); 
 
   lock_acquire (&ft_lock);
-  uint8_t *kpage = frame_allocate (upage);
+  uint8_t *kpage = frame_allocate (upage, spte);
 
   struct ft_elem *ft_elem = get_frame(kpage);
   if (ft_elem == NULL) {

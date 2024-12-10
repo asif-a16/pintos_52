@@ -91,6 +91,7 @@ mmap (int fd, void *addr) {
     spt_elem->is_writable = true;
     spt_elem->type = MMAP;
     spt_elem->offset = offset;
+    spt_elem->frame = NULL;
 
     struct hash_elem *e = hash_replace(&t->spt, &spt_elem->elem);
     if (e != NULL) {

@@ -8,11 +8,15 @@
 #include "userprog/pagedir.h"
 #include "filesys/file.h"
 #include <stdio.h>
+#include "userprog/syscall.h"
+
+#define NO_REFERENCES 0
 
 static struct hash frame_table;
 static struct list eviction_queue;
 static struct list_elem *cur;
 
+void remove_shared_page(void);
 static bool try_evict_frame(struct ft_elem *f);
 static void handle_eviction(struct ft_elem *f, struct thread *owner);
 static void write_back_or_swap(struct spt_elem *entry, struct ft_elem *f, bool is_writable_and_dirty);
@@ -30,15 +34,15 @@ frame_cmp (const struct hash_elem *a, const struct hash_elem *b, void *aux UNUSE
 }
 
 static void
-frame_delete (struct ft_elem *f)
-{
-  list_remove (&f->evict_elem);
-  hash_delete (&frame_table, &f->table_elem);
-  palloc_free_page (f->kpage);
+frame_delete(struct ft_elem *f) {
+  remove_shared_page();
+  list_remove(&f->evict_elem);
+  hash_delete(&frame_table, &f->table_elem);
+  palloc_free_page(f->kpage);
   if (cur == &f->evict_elem) {
     *cur = f->evict_elem;
   }
-  free (f);
+  free(f);
 }
 
 static void
@@ -137,30 +141,52 @@ bool frame_init (void)
    and the eviction queue. Returns the frame's kernel address or NULL 
    if no free frame is available. */
 void *
-frame_allocate(void *upage)
-{
-  // Allocate a physical page from the user pool, zeroed on allocation
-  void *kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+frame_allocate(void *upage, struct spt_elem *spte) {
+  if (spte->type == FILE && !spte->is_writable) {
+    // Check if a shared page already exists
+    struct spt_elem *shared_spte = find_shared_page(spte->file, spte->offset);
+    if (shared_spte != NULL) {
+      // Found a shared frame, increment reference count
+      struct ft_elem *shared_frame = shared_spte->frame;
+      ASSERT(shared_frame != NULL);
+
+      shared_frame->ref_count++;
+      return shared_frame->kpage;
+    }
+  }
+
+  // Allocate a physical page
+  void *kpage = palloc_get_page(PAL_USER | PAL_ZERO);
   if (kpage == NULL) {
-    frame_evict ();
-    kpage = palloc_get_page (PAL_USER | PAL_ZERO);
+    frame_evict();
+    kpage = palloc_get_page(PAL_USER | PAL_ZERO);
     if (kpage == NULL) {
       return NULL;
     }
   }
 
-  // Allocate and initialize a new frame table element
-  struct ft_elem *f = malloc (sizeof (struct ft_elem));
-  f->kpage = kpage;             // Kernel virtual address of the frame
-  f->upage = upage;             // User virtual address associated with the frame
-  f->owner = thread_current (); // Thread owning this frame
-  f->is_pinned = false;         // Whether the frame is pinned and can't be evicted
+  // Create a new frame table entry
+  struct ft_elem *f = malloc(sizeof(struct ft_elem));
+  f->kpage = kpage;
+  f->upage = upage;
+  f->owner = thread_current();
+  f->ref_count = 1; // Initial reference count
+  f->is_pinned = false;
+  spte->frame = f;
 
-  // Add frame to the eviction queue and frame table
-  list_push_back (&eviction_queue, &f->evict_elem);
-  hash_insert (&frame_table, &f->table_elem);
+  // Add to eviction queue and frame table
+  list_push_back(&eviction_queue, &f->evict_elem);
+  hash_insert(&frame_table, &f->table_elem);
 
-  return kpage; // Return the kernel address of the allocated frame
+  // If not writable, add to shared pages table
+  if (spte->type == FILE && !spte->is_writable) {
+    spte->is_shared = true;
+    lock_acquire(&shared_pages_lock);
+    list_push_back(&shared_pages_table, &spte->shared_elem);
+    lock_release(&shared_pages_lock);
+  }
+
+  return kpage;
 }
 
 /* Retrieves the frame table entry for a given kernel page. 
@@ -181,9 +207,42 @@ void
 frame_free (void *kpage)
 {
   struct ft_elem *f = get_frame(kpage);
-  pagedir_clear_page (f->owner->pagedir, f->upage);
 
+  if (--f->ref_count > NO_REFERENCES) {
+    // Frame is shared and in use
+    return;
+  }
+  
+  pagedir_clear_page (f->owner->pagedir, f->upage);
+  f->to_be_freed = true;
   frame_delete (f);
+}
+
+void
+remove_shared_page(void) 
+{
+  lock_acquire(&shared_pages_lock); // Synchronize global access.
+  struct list_elem *e;
+  for (e = list_begin (&shared_pages_table); e != list_end (&shared_pages_table); e = list_next (e)) {
+    struct spt_elem *f = list_entry (e, struct spt_elem, shared_elem);
+
+    if (f == NULL) {
+      continue;
+    }
+    if (f->frame == NULL)
+    {
+      continue;
+    }
+    
+
+    if (f->frame->to_be_freed) {
+      list_remove(e);
+      lock_release(&shared_pages_lock);
+      return;
+    }
+  }
+
+  lock_release(&shared_pages_lock);
 }
 
 bool

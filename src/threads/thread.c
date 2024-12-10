@@ -236,6 +236,10 @@ thread_start (void)
       PANIC ("Unable to initialise frame table for OS.");
     }
 
+    if (!shared_pages_init()) {
+      PANIC ("unable to initialise shared pages table for OS.");
+    }
+
     if (!hash_init (&cur->spt, spt_hash, spt_cmp, NULL)) {
       PANIC ("unable to initialise supplemental page table for OS.");
     }

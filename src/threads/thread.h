@@ -107,7 +107,7 @@ struct thread
 
     int nice;        /* Additional properties for Advanced Scheduler. */
 
-  #ifdef USERPROG
+  // #ifdef USERPROG
     /* Owned by userprog/process.c. */
     struct hash fd_hashmap;   /* Hashmap for file descriptors entries */
     int fd_next;              /* Next available file descriptor, starts at 2 */
@@ -120,7 +120,7 @@ struct thread
     struct file *loaded_exe;
 
     uint32_t *pagedir;        /* Page directory. */
-  #endif
+  // #endif
 
     int mapid_counter;
     struct hash mmap_table;     /* Hash map for memory mapped files. */ 
