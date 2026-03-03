@@ -514,10 +514,11 @@ static bool
 is_valid_user_buffer(void *uaddr, int num_elements, int element_size) 
 {
   int buffer_size = num_elements * element_size;
-  void *end_addr = uaddr + buffer_size;
+  uint8_t *start_addr = (uint8_t *) uaddr;
+  uint8_t *end_addr = start_addr + buffer_size;
 
   /* Verify each page boundary within the buffer, starting from uaddr. */
-  for (void *addr = uaddr; addr < end_addr; addr += PGSIZE) {
+  for (uint8_t *addr = start_addr; addr < end_addr; addr += PGSIZE) {
     if (!is_user_address_mapped(addr)) {
       return false;
     }
