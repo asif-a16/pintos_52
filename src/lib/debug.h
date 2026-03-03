@@ -4,10 +4,17 @@
 /* GCC lets us add "attributes" to functions, function
    parameters, etc. to indicate their properties.
    See the GCC manual for details. */
+#ifdef __GNUC__
 #define UNUSED __attribute__ ((unused))
 #define NO_RETURN __attribute__ ((noreturn))
 #define NO_INLINE __attribute__ ((noinline))
 #define PRINTF_FORMAT(FMT, FIRST) __attribute__ ((format (printf, FMT, FIRST)))
+#else
+#define UNUSED
+#define NO_RETURN
+#define NO_INLINE
+#define PRINTF_FORMAT(FMT, FIRST)
+#endif
 
 /* Halts the OS, printing the source file name, line number, and
    function name, plus a user-specific message. */
